@@ -17,12 +17,17 @@ along a road while a horde walks down at you. The squad fires on its own.
   Spitter (lobs goo you can shoot down) and Charger (lunges down a lane it marks red).
   After the fourth they come back bigger and tougher, with brute escorts.
 
+**Play it in your browser: <https://jorgonzalez.github.io/yowars/>**
+
 Plain HTML, CSS and JavaScript modules with no build step and no dependencies.
 Licensed under the GNU GPL v3 (see `LICENSE`).
 
 ## Install
 
-Requirements: a modern browser. Python 3 (or any static file server) to serve the files
+To just play, open <https://jorgonzalez.github.io/yowars/>; nothing to install.
+GitHub Pages serves the `main` branch as it is (`.nojekyll` turns off Jekyll).
+
+To run your own copy: requirements: a modern browser. Python 3 (or any static file server) to serve the files
 locally, because browsers block JavaScript modules opened straight from `file://`.
 
 1. Get the code: `git clone https://github.com/jorgonzalez/yowars.git && cd yowars`.
