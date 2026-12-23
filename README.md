@@ -7,7 +7,7 @@ along a road while a horde walks down at you. The squad fires on its own.
   take them away. Shooting a red gate shrinks its penalty until it flips to +1
   (a ÷2 gate first becomes −1).
 - **Crates** have a number to shoot down. Wooden crates give the next weapon
-  (Pistol → Rifle → Shotgun → Minigun → Laser, each about 1.6× the last), then +20%
+  (Pistol → Rifle → Shotgun → Minigun → Laser, each about 1.6× the last), then +15%
   damage upgrades; aid crates send reinforcements.
 - **Obstacles** (spike strips, sweeping saw blades, pits) take every soldier standing in
   their path, so steer around them.

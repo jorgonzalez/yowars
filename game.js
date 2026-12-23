@@ -430,7 +430,7 @@ import {
       S.banner = { text: WEAPONS[S.wi].name, sub: 'new weapon', t: 1.3 };
     } else if (c.reward === 'weapon') {
       S.boost++;
-      float(c.x, c.y, 'Damage +20%', '#ffb347');
+      float(c.x, c.y, 'Damage +15%', '#ffb347');
       S.banner = { text: weaponName(), sub: 'damage upgrade', t: 1.3 };
     } else {
       S.n = applyGate(S.n, '+', c.amount);
@@ -728,7 +728,7 @@ import {
     ctx.fillStyle = 'rgba(20,14,24,0.85)'; rr(ctx, c.x - 17, c.y + 13, 34, 17, 8.5); ctx.fill();
     ctx.font = `14px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillStyle = '#fff'; ctx.fillText(Math.ceil(c.hp), c.x, c.y + 22);
-    const tag = aid ? `+${c.amount} aid` : S.wi < WEAPONS.length - 1 ? WEAPONS[S.wi + 1].name : 'Damage +20%';
+    const tag = aid ? `+${c.amount} aid` : S.wi < WEAPONS.length - 1 ? WEAPONS[S.wi + 1].name : 'Damage +15%';
     ctx.font = `13px ${FONT}`;
     const w = ctx.measureText(tag).width + 16;
     ctx.fillStyle = aid ? '#e33a3f' : '#ff8a1f'; ctx.strokeStyle = OUT; ctx.lineWidth = 1.2;
