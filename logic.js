@@ -18,7 +18,7 @@ export const WEAPONS = [
 ];
 
 // Once the squad has the last weapon, each further weapon crate adds a damage upgrade.
-export const WEAPON_BOOST = 1.2;
+export const WEAPON_BOOST = 1.15;
 
 // Rough damage per second of one soldier, counting that spread pellets miss more and
 // that piercing shots can hit more than one enemy.
@@ -55,7 +55,7 @@ export function bossFor(wave) {
     ...b, mini, lap,
     name: mini ? `Young ${b.name.toLowerCase()}` : lap ? `${b.name} ${'I'.repeat(lap + 1)}` : b.name,
     r: mini ? Math.round(b.r * 0.6) : Math.min(b.r + lap * 8, 64),
-    hp: Math.round(b.hp * k * 1.38 ** (wave - 1)),
+    hp: Math.round(b.hp * k * 1.45 ** (wave - 1)),
     walk: b.walk * (mini ? 1.6 : 1),
     bite: mini ? Math.ceil(scaleBite('brute', wave) * 3) : Infinity,
     score: Math.round(600 * (mini ? 0.4 : 1 + lap)),
@@ -71,7 +71,7 @@ export const gateNeed = (wave, g) => (6 + wave * 2) * (g?.op === '/' ? 3 : 1);
 export const spitHp = wave => Math.round(2 * 1.25 ** (wave - 1));
 
 export function scaleHp(type, wave) {
-  return Math.round(ENEMIES[type].hp * 1.4 ** (wave - 1));
+  return Math.round(ENEMIES[type].hp * 1.5 ** (wave - 1));
 }
 
 // Soldiers one enemy takes on contact grows each wave, so a big squad still feels the horde.
@@ -171,7 +171,7 @@ export function wavePlan(wave, seed) {
   for (let t = 1.5; t < len; t += gap * (0.6 + r() * 0.8)) {
     const k = r();
     const type = wave >= 3 && k < 0.1 ? 'brute' : wave >= 2 && k < 0.35 ? 'runner' : 'grunt';
-    const count = type === 'brute' ? 1 : 1 + Math.floor(r() * Math.min(2 + wave, 7));
+    const count = type === 'brute' ? 1 : 1 + Math.floor(r() * Math.min(3 + wave, 10));
     ev.push({ t, kind: 'enemies', type, count, x: ROAD_L + 30 + r() * span });
   }
   for (let t = 4; t < len - 2; t += 6.5 + r() * 2.5) {
