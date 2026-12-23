@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>yowars</title>
+<meta name="claude:search" content="yowars is a browser lane-defence shooter prototype. You steer a squad of soldiers left and right along a desert road while a horde walks down at you; the squad fires automatically. Dodge spikes, saws and pits, pick the blue gate to grow the squad, shoot crates for aid, better weapons and damage upgrades, and survive waves and four kinds of boss. Similar to mobile runner and gate-shooter games.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Black+Ops+One&family=Barlow:wght@400;600&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="play">
+<header class="top">
+  <h1>yowars</h1>
+  <div class="hud">
+    <span><small>Wave</small><b id="hWave">1</b></span>
+    <span><small>Squad</small><b id="hSquad">8</b></span>
+    <span class="wide"><small>Weapon</small><b id="hWeapon">Pistol</b></span>
+    <span><small>Score</small><b id="hScore">0</b></span>
+    <span><small>Best</small><b id="hBest">0</b></span>
+  </div>
+  <nav class="tools">
+    <a class="btn" href="help.html">How to play</a>
+    <button id="pauseBtn" type="button">Pause</button>
+    <button id="soundBtn" type="button" aria-pressed="true">Sound on</button>
+  </nav>
+</header>
+
+<main class="stage" id="stage">
+  <div class="screen" id="screen">
+    <canvas id="game" aria-label="Playfield: drag or use arrow keys to steer the squad"></canvas>
+    <div id="overlay" class="overlay" hidden>
+      <h2 id="ovTitle">Hold the road</h2>
+      <p id="ovText"></p>
+      <button id="ovBtn" type="button">Play</button>
+      <a class="help" href="help.html">How to play</a>
+    </div>
+  </div>
+</main>
+
+<script type="module" src="game.js"></script>
+</body>
+</html>

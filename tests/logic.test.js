@@ -1,0 +1,104 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { gateNeed, weaponDps, WEAPON_BOOST, obstacleLoss, ROAD_L, ROAD_R, bossFor, BOSSES, isBossWave, scaleBite, firepower, applyGate, improveGate, gateLabel, isGood, volley, wavePlan, scaleHp, WEAPONS, MAX_SQUAD, MAX_SHOOTERS } from '../logic.js';
+
+test('gates apply their operation and stay in range', () => {
+  assert.equal(applyGate(5, '+', 3), 8);
+  assert.equal(applyGate(5, '-', 9), 0);
+  assert.equal(applyGate(6, 'x', 2), 12);
+  assert.equal(applyGate(7, '/', 2), 3);
+  assert.equal(applyGate(800, 'x', 2), MAX_SQUAD);
+  assert.throws(() => applyGate(1, '?', 1));
+});
+
+test('shooting a penalty gate shrinks it and flips it to +1', () => {
+  assert.deepEqual(improveGate({ op: '-', v: 3 }), { op: '-', v: 2 });
+  assert.deepEqual(improveGate({ op: '-', v: 1 }), { op: '+', v: 1 });
+  assert.deepEqual(improveGate({ op: '+', v: 4 }), { op: '+', v: 4 });
+  assert.deepEqual(improveGate({ op: 'x', v: 2 }), { op: 'x', v: 2 });
+  assert.equal(gateLabel({ op: 'x', v: 2 }), '×2');
+});
+
+test('volley damage follows squad firepower past the drawn cap', () => {
+  const w = WEAPONS[0];
+  assert.deepEqual(volley(0, w), { shooters: 0, dmg: 0 });
+  const small = volley(10, w), big = volley(100, w);
+  assert.ok(Math.abs(small.shooters * small.dmg - firepower(10) * w.dmg) < 1e-9);
+  assert.equal(big.shooters, MAX_SHOOTERS);
+  assert.ok(Math.abs(big.shooters * big.dmg - firepower(100) * w.dmg) < 1e-9);
+  assert.ok(firepower(100) > firepower(50) && firepower(100) < 2 * firepower(50), 'more soldiers help, with diminishing returns');
+});
+
+test('wave plans are repeatable, ordered and fair', () => {
+  for (let wave = 1; wave <= 12; wave++) {
+    const a = wavePlan(wave, 42), b = wavePlan(wave, 42);
+    assert.deepEqual(a, b);
+    for (let i = 1; i < a.length; i++) assert.ok(a[i].t >= a[i - 1].t);
+    for (const g of a.filter(e => e.kind === 'gate')) assert.ok(isGood(g.left) || isGood(g.right), 'every gate pair has a good side');
+    assert.equal(a.some(e => e.kind === 'boss'), wave % 5 === 0 || wave % 5 === 3);
+    assert.ok(a.some(e => e.kind === 'crate'));
+  }
+});
+
+test('enemies get tougher each wave', () => {
+  assert.ok(scaleHp('grunt', 5) > scaleHp('grunt', 1));
+  assert.ok(scaleBite('grunt', 10) > scaleBite('grunt', 1));
+});
+
+test('bosses rotate, and come back bigger and tougher each lap', () => {
+  const big = [5, 10, 15, 20].map(bossFor);
+  assert.deepEqual(big.map(b => b.id), BOSSES.map(b => b.id));
+  assert.ok(big.every(b => !b.mini && b.bite === Infinity));
+  const first = bossFor(5), again = bossFor(25);
+  assert.equal(again.id, first.id);
+  assert.ok(again.r > first.r && again.hp > first.hp && again.escorts > first.escorts);
+  assert.equal(again.name, 'Hulk II');
+});
+
+test('young bosses come between big ones and preview the next', () => {
+  assert.ok(isBossWave(3) && isBossWave(5) && !isBossWave(4));
+  const young = bossFor(8), next = bossFor(10);
+  assert.ok(young.mini && young.id === next.id);
+  assert.ok(young.r < next.r && young.hp < next.hp && Number.isFinite(young.bite));
+});
+
+test('obstacles take the soldiers inside their width', () => {
+  assert.equal(obstacleLoss(10, 200, 50, 40), 0, 'far away: nobody lost');
+  assert.equal(obstacleLoss(10, 200, 200, 300), 10, 'covers the squad: everyone lost');
+  const part = obstacleLoss(40, 200, 230, 40);
+  assert.ok(part > 0 && part < 40, 'clipping the edge loses part of the squad');
+  assert.equal(obstacleLoss(500, 200, 200, 300), 500, 'whole squad lost even past the drawn cap');
+  assert.equal(obstacleLoss(0, 200, 200, 300), 0);
+});
+
+test('obstacles stay on the road and away from gates', () => {
+  for (let wave = 1; wave <= 10; wave++) {
+    const plan = wavePlan(wave, 7);
+    const gates = plan.filter(e => e.kind === 'gate').map(e => e.t);
+    for (const o of plan.filter(e => e.kind === 'obstacle')) {
+      assert.ok(o.x - o.w / 2 >= ROAD_L - 0.01 && o.x + o.w / 2 <= ROAD_R + 0.01);
+      assert.ok(gates.every(g => Math.abs(g - o.t) >= 1.8));
+    }
+  }
+});
+
+test('every weapon is clearly stronger than the one before', () => {
+  for (let i = 1; i < WEAPONS.length; i++) {
+    const ratio = weaponDps(WEAPONS[i]) / weaponDps(WEAPONS[i - 1]);
+    assert.ok(ratio >= 1.5, `${WEAPONS[i].name} is only ${ratio.toFixed(2)}x ${WEAPONS[i - 1].name}`);
+  }
+});
+
+test('damage upgrades multiply volley damage', () => {
+  const w = WEAPONS.at(-1);
+  assert.ok(Math.abs(volley(30, w, 2).dmg / volley(30, w, 0).dmg - WEAPON_BOOST ** 2) < 1e-9);
+});
+
+test('every red gate improves when shot enough, a divider more slowly', () => {
+  for (const g of [{ op: '-', v: 3 }, { op: '-', v: 1 }, { op: '/', v: 2 }]) {
+    const next = improveGate(g);
+    assert.notDeepEqual(next, g, `${gateLabel(g)} must change`);
+  }
+  assert.deepEqual(improveGate({ op: '/', v: 2 }), { op: '-', v: 1 });
+  assert.equal(gateNeed(4, { op: '/', v: 2 }), 3 * gateNeed(4, { op: '-', v: 2 }));
+});
