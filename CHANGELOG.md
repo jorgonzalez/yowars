@@ -12,7 +12,7 @@ First version in the repository: a browser lane-defence shooter prototype.
 - Blue gates add or multiply soldiers, red gates take them away; shooting a red gate
   shrinks it until it turns into +1 (a ÷2 gate first becomes −1).
 - Wooden crates give the next weapon (Pistol, Rifle, Shotgun, Minigun, Laser), each
-  about 1.6 times stronger than the last; after the Laser they give +20% damage.
+  about 1.6 times stronger than the last; after the Laser they give +15% damage.
   Aid crates send reinforcements.
 - Obstacles (spike strips, sweeping saws, pits) take every soldier in their path.
 - Four bosses (Hulk, Broodmother, Spitter, Charger) close every fifth wave, with young
