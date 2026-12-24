@@ -4,6 +4,22 @@ Versions are `major.minor.patch`, set in `package.json` (`version`) and shown at
 foot of the help page (`help.html`). Each change adds an entry under `## Unreleased`;
 a release turns it into a numbered, dated section.
 
+## 0.4.0 - 2026-12-24
+
+Better graphics:
+
+- Enemies tip over and fade when they fall; lost soldiers are thrown off the squad.
+- Each weapon has its own look on the soldiers, its own muzzle flash colour, and
+  ejected shell casings (the Laser has none).
+- Soldiers have mixed skin tones and helmet shades, and the leader carries a flag.
+- Three colour variants for each kind of zombie, and a swaying walk.
+- The roadside has wrecked cars, road signs, sandbags and dead trees that hang over
+  the road; tyre tracks on the road and drifting dust.
+- A red flash at the screen edges when soldiers are lost, splintering crates,
+  shimmering and crackling gates, and a shockwave with a moment of slow motion when a
+  boss goes down.
+- A wave progress bar along the top, marked when the wave ends with a boss.
+
 ## 0.3.0 - 2026-12-23
 
 First version in the repository: a browser lane-defence shooter prototype.
