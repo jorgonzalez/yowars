@@ -65,6 +65,21 @@ export function bossFor(wave) {
   };
 }
 
+// Damage per second of the whole squad.
+export const squadDps = (n, wi, boost = 0) => weaponDps(WEAPONS[wi]) * WEAPON_BOOST ** boost * firepower(n);
+
+// A boss gets at least enough health to stand up to the squad's full fire for a while
+// (9 s for a big boss, 5 s for a young one), so a huge squad cannot erase it at once.
+export const BOSS_MIN_FIGHT = { big: 9, mini: 5 };
+export function bossHp(base, dps, mini) {
+  return Math.max(base, Math.round(dps * (mini ? BOSS_MIN_FIGHT.mini : BOSS_MIN_FIGHT.big)));
+}
+
+// While a boss is alive, hordes of small attackers keep coming and soak up fire.
+export function bossHorde(wave, mini) {
+  return { every: mini ? 3.6 : 2.8, count: (mini ? 1 : 3) + Math.floor(wave / 3), runners: wave >= 4 };
+}
+
 // Hits a red gate needs before it improves one step; a divider takes three times as many.
 export const gateNeed = (wave, g) => (6 + wave * 2) * (g?.op === '/' ? 3 : 1);
 // Bullet damage a boss's spit blob takes before it bursts.
@@ -77,7 +92,8 @@ export function scaleHp(type, wave) {
 // Soldiers one enemy takes on contact grows each wave, so a big squad still feels the horde.
 export function scaleBite(type, wave) {
   if (!ENEMIES[type]) throw new Error('unknown enemy ' + type);
-  return ENEMIES[type].bite * 1.2 ** (wave - 1);
+  // Grows 1.2x a wave up to wave 10, then only 1.07x: past that, big squads were torn apart.
+  return ENEMIES[type].bite * 1.2 ** (Math.min(wave, 10) - 1) * 1.07 ** Math.max(0, wave - 10);
 }
 
 export function applyGate(n, op, v) {
