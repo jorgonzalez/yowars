@@ -73,6 +73,9 @@ export function createSound(level = 'all') {
     kill:  () => { noise({ d: 0.14, v: 0.14, type: 'bandpass', f: r(500, 800), to: 160, q: 2 }); tone({ f: r(150, 200), to: 60, d: 0.12, type: 'triangle', v: 0.08 }); },
     groan: () => { const f = r(75, 120); tone({ f, to: f * r(0.6, 0.8), d: r(0.6, 1.1), type: 'sawtooth', v: 0.05, attack: 0.15, vib: r(5, 8), lp: 700 }); },
     bite:  ({ big } = {}) => { noise({ d: 0.2, v: big ? 0.3 : 0.18, type: 'lowpass', f: 1400, to: 200 }); tone({ f: 90, to: 40, d: 0.25, type: 'sine', v: big ? 0.3 : 0.16 }); },
+    // Three Lanes.
+    recruit:    () => tone({ f: 880, to: 1320, d: 0.09, type: 'triangle', v: 0.05 }),
+    armoryTick: () => tone({ f: 520, d: 0.06, type: 'square', v: 0.025, lp: 2000 }),
     // Gates, crates, obstacles.
     gateGood: () => chord([72, 76, 79, 84], { d: 0.35, type: 'triangle', v: 0.09, step: 0.06 }),
     gateBad:  () => { chord([64, 61], { d: 0.3, type: 'square', v: 0.05, step: 0.12, lp: 1800 }); tone({ f: 110, to: 70, d: 0.4, type: 'sawtooth', v: 0.06, lp: 600 }); },
@@ -112,7 +115,7 @@ export function createSound(level = 'all') {
   const VOL = { pistol: 3, rifle: 2.5, minigun: 5, laser: 4, hit: 8, kill: 3.5, knock: 10, gateTick: 3, gateFlip: 6,
     crateBreak: 6, spit: 7, spawn: 7, whoosh: 3, charge: 2, gateBad: 1.6 };
   // Minimum gap between two plays of the same effect, so big volleys don't turn into noise.
-  const GAP = { hit: 0.04, kill: 0.05, knock: 0.05, gateTick: 0.06, bite: 0.08, minigun: 0.06, rifle: 0.06, spawn: 0.3 };
+  const GAP = { recruit: 0.05, hit: 0.04, kill: 0.05, knock: 0.05, gateTick: 0.06, bite: 0.08, minigun: 0.06, rifle: 0.06, spawn: 0.3 };
 
   function play(name, opts) {
     if (!ready() || !FX[name]) return;

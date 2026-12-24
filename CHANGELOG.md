@@ -4,6 +4,19 @@ Versions are `major.minor.patch`, set in `package.json` (`version`) and shown at
 foot of the help page (`help.html`). Each change adds an entry under `## Unreleased`;
 a release turns it into a numbered, dated section.
 
+## 0.8.0 - 2026-12-24
+
+- New game mode, **Three Lanes**, picked on the start screen next to Classic:
+  - Armory lane (left): stand on the pad to charge the next weapon. Rifle 6 s,
+    Shotgun 12 s, Minigun 20 s, Laser 30 s, then damage upgrades from 32 s. Charge is
+    kept when you leave; the next two pads wait above.
+  - Horde lane (centre): a much bigger horde, with spikes, saws and narrow pits. Boss
+    waves bring the boss halfway through, with the horde still coming. Zombies stay in
+    this lane, and any that get past the squad's line break through and take soldiers.
+  - Recruits lane (right): a steady stream of +1 soldiers, faster each wave.
+  - Its own best score (`yowars.best.lanes`), its own ground, lane labels in wave 1.
+- The start and game-over screens offer both modes; a paused or saved run keeps its mode.
+
 ## 0.7.1 - 2026-12-24
 
 - Weapons come in at a steadier pace: at most one weapon crate a wave, and each weapon
