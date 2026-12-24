@@ -4,6 +4,15 @@ Versions are `major.minor.patch`, set in `package.json` (`version`) and shown at
 foot of the help page (`help.html`). Each change adds an entry under `## Unreleased`;
 a release turns it into a numbered, dated section.
 
+## 0.9.1 - 2026-12-24
+
+- New music: chords, an arpeggio, a melody in every second section and drum fills; a
+  darker, faster boss theme with toms; a calm tune on the start screen.
+- A shared reverb gives bosses, thunder and the music some space, and effects pan left
+  or right with where they happen on the road.
+- Thunder after each lightning flash, and rain and wind sounds that follow the weather
+  and go quiet while paused.
+
 ## 0.9.0 - 2026-12-24
 
 - Weather that follows the time of day: dust by day, glinting pollen in the afternoon,
