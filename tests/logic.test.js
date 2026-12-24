@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { bossPace, WEAPON_WAVE, weaponCap, crateGives, squadDps, bossHp, bossHorde, BOSS_MIN_FIGHT, keyVelocity, KEY_SPEED, gainScale, gateNeed, weaponDps, WEAPON_BOOST, obstacleLoss, ROAD_L, ROAD_R, bossFor, BOSSES, isBossWave, scaleBite, firepower, applyGate, improveGate, gateLabel, isGood, volley, wavePlan, scaleHp, WEAPONS, MAX_SQUAD, MAX_SHOOTERS } from '../logic.js';
+import { shotsReachHorde, inHordeLane, bossPace, WEAPON_WAVE, weaponCap, crateGives, squadDps, bossHp, bossHorde, BOSS_MIN_FIGHT, keyVelocity, KEY_SPEED, gainScale, gateNeed, weaponDps, WEAPON_BOOST, obstacleLoss, ROAD_L, ROAD_R, bossFor, BOSSES, isBossWave, scaleBite, firepower, applyGate, improveGate, gateLabel, isGood, volley, wavePlan, scaleHp, WEAPONS, MAX_SQUAD, MAX_SHOOTERS } from '../logic.js';
 
 test('gates apply their operation and stay in range', () => {
   assert.equal(applyGate(5, '+', 3), 8);
@@ -186,4 +186,13 @@ test('late bosses walk faster each wave from wave 11', () => {
   assert.equal(bossPace(40), 3);
   assert.equal(bossFor(15).walk, BOSSES[2].walk * bossPace(15));
   assert.equal(bossFor(5).walk, BOSSES[0].walk);
+});
+
+test('Three Lanes: only a squad in the centre lane can hit the horde', () => {
+  assert.equal(shotsReachHorde(200), true);
+  assert.equal(shotsReachHorde(340), false);
+  assert.equal(shotsReachHorde(60), false);
+  assert.equal(inHordeLane(200), true);
+  assert.equal(inHordeLane(LANES.horde[1] + 1), false);
+  assert.equal(inHordeLane(LANES.armory[1]), false);
 });

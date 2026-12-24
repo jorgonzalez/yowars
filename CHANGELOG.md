@@ -4,6 +4,13 @@ Versions are `major.minor.patch`, set in `package.json` (`version`) and shown at
 foot of the help page (`help.html`). Each change adds an entry under `## Unreleased`;
 a release turns it into a numbered, dated section.
 
+## 0.8.3 - 2026-12-24
+
+- Three Lanes: shots only reach the horde while the squad stands in the centre lane.
+  From a side lane they stop at the divider and pass zombies by. Before, a squad with
+  the shotgun could sit in the recruits lane and clear the horde from the side, and win
+  without doing anything else.
+
 ## 0.8.2 - 2026-12-24
 
 - Banners shrink to fit the screen, so long ones such as "Young broodmother down" are
