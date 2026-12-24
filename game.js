@@ -28,10 +28,24 @@ import {
       wave: saved.wave || 1, n: saved.n || START_SQUAD, wi: saved.wi || 0, boost: saved.boost || 0, score: saved.score || 0,
       x: MID, tx: MID, enemies: [], bullets: [], gates: [], crates: [], obstacles: [], spits: [],
       parts: [], floats: [], decals: [], corpses: [], fallen: [], props: [], rings: [], propNext: 0,
-      hurt: 0, slow: 0, plan: [], pi: 0, t: 0, fireT: 0, scroll: 0, roadV: ROAD_SPEED,
+      hurt: 0, slow: 0, vx: 0, shown: Math.min(saved.n || START_SQUAD, MAX_DRAWN), popT: new Array(MAX_DRAWN).fill(0),
+      light: lightOf(phaseFor(saved.wave || 1)),
+      plan: [], pi: 0, t: 0, fireT: 0, scroll: 0, roadV: ROAD_SPEED,
       mode: 'title', banner: null, clearT: 0, shake: 0, time: 0, muzzle: 0,
     };
   }
+
+  // The light changes every two waves: midday, golden afternoon, dusk, night, dawn.
+  const PHASES = [
+    { name: 'day',   tint: [0, 0, 0, 0],          dark: 0,    darkC: [10, 14, 40], say: 'a new day' },
+    { name: 'gold',  tint: [255, 170, 60, 0.12],  dark: 0,    darkC: [10, 14, 40], say: 'afternoon' },
+    { name: 'dusk',  tint: [255, 80, 70, 0.14],   dark: 0.38, darkC: [50, 20, 70], say: 'dusk falls' },
+    { name: 'night', tint: [40, 60, 140, 0.1],    dark: 0.66, darkC: [6, 10, 34],  say: 'night falls' },
+    { name: 'dawn',  tint: [255, 150, 170, 0.12], dark: 0.18, darkC: [60, 40, 90], say: 'dawn' },
+  ];
+  const phaseFor = wave => PHASES[Math.floor((Math.max(1, wave) - 1) / 2) % PHASES.length];
+  const lightOf = p => ({ dark: p.dark, darkC: [...p.darkC], tint: [...p.tint] });
+  const easeOutBack = t => 1 + 2.7 * (t - 1) ** 3 + 1.7 * (t - 1) ** 2;
 
   const weaponName = () => WEAPONS[S.wi].name + (S.boost ? ` +${S.boost}` : '');
   const drawnCount = () => Math.min(S.n, MAX_DRAWN);
@@ -329,6 +343,17 @@ import {
     }
     g.fillStyle = 'rgba(236,226,207,0.7)';
     for (let y = 16; y < TILE_H; y += 64) g.fillRect(MID - 3, y, 6, 32);
+    g.fillStyle = 'rgba(236,226,207,0.42)';
+    for (const [ax, ay] of [[(ROAD_L + MID) / 2, 120], [(MID + ROAD_R) / 2, 390]]) {
+      g.fillRect(ax - 3, ay, 6, 26);
+      g.beginPath(); g.moveTo(ax - 10, ay + 2); g.lineTo(ax, ay - 12); g.lineTo(ax + 10, ay + 2); g.closePath(); g.fill();
+    }
+    for (let x = ROAD_L + 14; x < ROAD_R - 20; x += 22) g.fillRect(x, 250, 12, 30);
+    for (const [px, py, rx] of [[ROAD_L + 60, 60, 16], [ROAD_R - 90, 200, 12], [ROAD_L + 120, 455, 20]]) {
+      g.fillStyle = 'rgba(55,72,100,0.45)'; oval(g, px, py, rx, rx * 0.45); g.fill();
+      g.strokeStyle = 'rgba(200,220,255,0.28)'; g.lineWidth = 1.2;
+      g.beginPath(); g.ellipse(px - rx * 0.2, py - 1, rx * 0.6, rx * 0.2, 0, Math.PI * 1.1, Math.PI * 1.7); g.stroke();
+    }
     return c;
   }
   function prop(g, k, x, y) {
@@ -425,6 +450,8 @@ import {
       });
       for (let i = 0; i < b.escorts; i++) addEnemy('brute', ev.x + (i % 2 ? 1 : -1) * (b.r + 26 + Math.floor(i / 2) * 22), -b.r - 10);
       S.banner = { text: b.name, sub: b.mini ? 'mini boss' : 'boss', t: 2.4 };
+      for (let i = 0; i < 26; i++) puff(ev.x + (Math.random() - 0.5) * b.r * 3, 8 + Math.random() * 20, '#d8b072', 2, 70);
+      S.shake = Math.min(0.4, S.shake + 0.25);
       sfx(b.mini ? 140 : 80, 0.7, 'sawtooth', 0.12, 0.5);
     } else if (ev.kind === 'gate') {
       S.gates.push({ y: -GATE_H, used: false, left: { ...ev.left, hits: 0, flash: 0 }, right: { ...ev.right, hits: 0, flash: 0 } });
@@ -440,6 +467,7 @@ import {
     S.plan = wavePlan(S.wave, seed);
     S.pi = 0; S.t = 0; S.clearT = 0;
     S.banner = { text: `Wave ${S.wave}`, t: 1.6 };
+    if (S.wave > 1 && phaseFor(S.wave) !== phaseFor(S.wave - 1)) S.banner.sub = phaseFor(S.wave).say;
   }
 
   // ---------- effects ----------
@@ -453,6 +481,19 @@ import {
   function splat(x, y, r, c = '#4b2a45') {
     const drops = Array.from({ length: 5 }, () => [(Math.random() - 0.5) * r * 2.4, (Math.random() - 0.5) * r * 1.4, r * (0.15 + Math.random() * 0.25)]);
     S.decals.push({ x, y, r, c, rot: Math.random() * 3, drops });
+    if (S.decals.length > 80) S.decals.shift();
+  }
+  function crack(x, y, r) {
+    const lines = [];
+    for (let i = 0; i < 6; i++) {
+      const a = Math.random() * Math.PI * 2, pts = [[0, 0]];
+      for (let k = 0; k < 3; k++) {
+        const [px, py] = pts[k], b = a + (Math.random() - 0.5) * 0.9;
+        pts.push([px + Math.cos(b) * r * 0.35, py + Math.sin(b) * r * 0.2]);
+      }
+      lines.push(pts);
+    }
+    S.decals.push({ crack: true, x, y, r, lines });
     if (S.decals.length > 80) S.decals.shift();
   }
   function loseSoldiers(loss, color = '#ff4d5a') {
@@ -577,6 +618,16 @@ import {
   // Boss abilities; returns the walk speed for this frame.
   function bossAct(e, dt) {
     const b = e.boss;
+    if (b.id === 'hulk' && e.y > 0) {
+      e.stompT = (e.stompT ?? 0.8) - dt;
+      if (e.stompT <= 0) {
+        e.stompT = 0.85;
+        S.shake = Math.min(0.35, S.shake + (b.mini ? 0.06 : 0.12));
+        crack(e.x + (Math.random() - 0.5) * e.r, e.y + e.r * 0.85, e.r * 0.8);
+        puff(e.x, e.y + e.r * 0.85, '#cbb48a', 6, 70);
+        sfx(55, 0.15, 'sine', 0.08, 0.7);
+      }
+    }
     if (b.ability === 'charge') {
       if (e.wind > 0) {
         e.wind -= dt;
@@ -604,6 +655,24 @@ import {
     return e.walk;
   }
 
+  // Roadside props and dust; also used to keep the title screen moving.
+  function moveScenery(dt, road) {
+    for (const p of S.props) p.y += road;
+    S.props = S.props.filter(p => p.y < H + 90);
+    if (road > 0 && (S.propNext -= road) <= 0) { S.props.push(makeProp(-70)); S.propNext = 140 + Math.random() * 180; }
+    for (const d of DUST) {
+      d.x += d.vx * dt; d.y += road * 0.6 + 5 * dt;
+      if (d.x < -5) d.x += W + 10;
+      if (d.y > H + 5) d.y -= H + 10;
+    }
+  }
+  function idle(dt) {
+    S.time += dt;
+    const road = 30 * dt;
+    S.scroll += road;
+    moveScenery(dt, road);
+  }
+
   // ---------- update ----------
   function update(dt) {
     S.time += dt; S.t += dt;
@@ -619,7 +688,17 @@ import {
     const dir = (keys.ArrowRight || keys.d ? 1 : 0) - (keys.ArrowLeft || keys.a ? 1 : 0);
     if (dir) S.tx = S.x + dir * 60;
     S.tx = clampX(S.tx, rad);
+    const px = S.x;
     S.x = clampX(S.x + (S.tx - S.x) * Math.min(1, dt * (dir ? 6 : 14)), rad);
+    if (dt > 0) S.vx += ((S.x - px) / dt - S.vx) * Math.min(1, dt * 10);
+    const shownNow = drawnCount();
+    for (let i = S.shown; i < shownNow; i++) S.popT[i] = 0.32;
+    S.shown = shownNow;
+    for (let i = 0; i < MAX_DRAWN; i++) if (S.popT[i] > 0) S.popT[i] = Math.max(0, S.popT[i] - dt);
+    const ph = phaseFor(S.wave), lk = Math.min(1, dt * 0.6), L = S.light;
+    L.dark += (ph.dark - L.dark) * lk;
+    for (let i = 0; i < 3; i++) L.darkC[i] += (ph.darkC[i] - L.darkC[i]) * lk;
+    for (let i = 0; i < 4; i++) L.tint[i] += (ph.tint[i] - L.tint[i]) * lk;
 
     S.fireT -= dt;
     if (S.fireT <= 0) { fire(); S.fireT += 1 / WEAPONS[S.wi].rate; }
@@ -672,7 +751,8 @@ import {
         S.n = applyGate(S.n, h.op, h.v);
         const diff = S.n - before;
         float(S.x, SQUAD_Y - rad - 18, (diff >= 0 ? '+' : '') + diff, isGood(h) ? '#9cc9ff' : '#ff6b74');
-        if (isGood(h)) sfx(660, 0.2, 'triangle', 0.08, 1.5); else sfx(200, 0.25, 'square', 0.06, 0.5);
+        if (isGood(h)) { sfx(660, 0.2, 'triangle', 0.08, 1.5); S.rings.push({ x: S.x, y: SQUAD_Y, r: rad, life: 0.45, max: rad + 46, c: '#9cc9ff' }); }
+        else sfx(200, 0.25, 'square', 0.06, 0.5);
       }
     }
     S.gates = S.gates.filter(g => g.y < H + 40);
@@ -704,14 +784,8 @@ import {
     S.fallen = S.fallen.filter(f => f.t < 1.1);
     for (const r of S.rings) { r.life -= dt; r.r += (r.max - r.r) * Math.min(1, dt * 7); }
     S.rings = S.rings.filter(r => r.life > 0);
-    for (const p of S.props) p.y += road;
-    S.props = S.props.filter(p => p.y < H + 90);
-    if ((S.propNext -= road) <= 0) { S.props.push(makeProp(-70)); S.propNext = 140 + Math.random() * 180; }
-    for (const d of DUST) {
-      d.x += d.vx * dt; d.y += road * 0.6 + 5 * dt;
-      if (d.x < -5) d.x += W + 10;
-      if (d.y > H + 5) d.y -= H + 10;
-    }
+    moveScenery(dt, road);
+    moveScenery(dt, 0);
     S.hurt = Math.max(0, S.hurt - dt * 1.3);
 
     for (const p of S.parts) { p.x += p.vx * dt; p.y += p.vy * dt + road; p.vx *= 0.92; p.vy *= 0.92; p.life -= dt; if (p.vr) p.rot += p.vr * dt; }
@@ -741,11 +815,59 @@ import {
 
   function drawDecals() {
     for (const d of S.decals) {
+      if (d.crack) {
+        ctx.globalAlpha = 0.7; ctx.strokeStyle = '#0e0a12'; ctx.lineWidth = 1.6; ctx.lineCap = 'round';
+        for (const pts of d.lines) { ctx.beginPath(); pts.forEach(([x, y], k) => k ? ctx.lineTo(d.x + x, d.y + y) : ctx.moveTo(d.x + x, d.y + y)); ctx.stroke(); }
+        continue;
+      }
       ctx.globalAlpha = 0.55; ctx.fillStyle = d.c;
       oval(ctx, d.x, d.y, d.r, d.r * 0.55, d.rot); ctx.fill();
       for (const [dx, dy, r] of d.drops) { disc(ctx, d.x + dx, d.y + dy, r); ctx.fill(); }
     }
     ctx.globalAlpha = 1;
+  }
+
+  // Colour of the hour, and at dusk and night a dark layer with lights cut out of it:
+  // the squad's lantern and flashlight beam, muzzle flashes, gates, spit and blasts.
+  const [LC, LG] = makeCanvas(W, H, 0.5);
+  function drawLight() {
+    const L = S.light;
+    if (L.tint[3] > 0.005) { ctx.fillStyle = `rgba(${L.tint.slice(0, 3).map(Math.round)},${L.tint[3]})`; ctx.fillRect(0, 0, W, H); }
+    if (L.dark < 0.02) return;
+    LG.globalCompositeOperation = 'source-over'; LG.clearRect(0, 0, W, H);
+    LG.fillStyle = `rgba(${L.darkC.map(Math.round)},${L.dark})`; LG.fillRect(0, 0, W, H);
+    LG.globalCompositeOperation = 'destination-out';
+    const light = (x, y, r, a = 1) => {
+      const g = LG.createRadialGradient(x, y, 0, x, y, r);
+      g.addColorStop(0, `rgba(0,0,0,${a})`); g.addColorStop(1, 'rgba(0,0,0,0)');
+      LG.fillStyle = g; LG.fillRect(x - r, y - r, 2 * r, 2 * r);
+    };
+    const rad = radius(), sx = S.x, sy = SQUAD_Y - 14;
+    if (S.n > 0) {
+      LG.save(); LG.beginPath();
+      LG.moveTo(sx - rad * 0.5, sy); LG.lineTo(sx - 125, sy - 340); LG.lineTo(sx + 125, sy - 340); LG.lineTo(sx + rad * 0.5, sy);
+      LG.closePath(); LG.clip();
+      const beam = LG.createRadialGradient(sx, sy, 10, sx, sy, 370);
+      beam.addColorStop(0, 'rgba(0,0,0,0.95)'); beam.addColorStop(1, 'rgba(0,0,0,0)');
+      LG.fillStyle = beam; LG.fillRect(0, 0, W, H); LG.restore();
+      light(sx, SQUAD_Y, rad + 60, 0.9);
+      if (S.muzzle > 0) light(sx, SQUAD_Y - 30, rad + 45, 0.45);
+    }
+    for (const g of S.gates) if (!g.used) { light((ROAD_L + MID) / 2, g.y, 75, 0.65); light((MID + ROAD_R) / 2, g.y, 75, 0.65); }
+    for (const p of S.spits) light(p.x, p.y, 42, 0.85);
+    let n = 0;
+    for (const p of S.parts) if (p.glow && n++ < 40) light(p.x, p.y, 16, 0.5);
+    for (const r of S.rings) light(r.x, r.y, r.r + 20, Math.min(0.7, r.life));
+    for (const e of S.enemies) if (e.boss && e.boss.id === 'spitter') light(e.x, e.y + e.r * 0.6, e.r * 0.8, 0.5);
+    ctx.drawImage(LC, 0, 0, W, H);
+    // Red eyes still glow in the dark.
+    ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = Math.min(1, L.dark * 1.4); ctx.fillStyle = '#ff2d3d';
+    for (const e of S.enemies) {
+      if (e.boss) continue;
+      const k = e.r / 11, ey = e.y - 2 - 10.6 * k;
+      disc(ctx, e.x - 2.5 * k, ey, 1.7 * k); ctx.fill(); disc(ctx, e.x + 2.5 * k, ey, 1.7 * k); ctx.fill();
+    }
+    ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
   }
 
   function drawCorpses() {
@@ -914,9 +1036,12 @@ import {
   }
 
   function drawCrate(c) {
-    const aid = c.reward === 'aid';
-    shadow(c.x + 2, c.y + 20, 21, 5);
+    const aid = c.reward === 'aid', bob = Math.sin(S.time * 3 + c.x * 0.05) * 2;
+    shadow(c.x + 2, c.y + 20, 21 - bob, 5);
+    ctx.save(); ctx.translate(0, bob - 1);
+    if (!aid) { ctx.shadowColor = '#ff8a1f'; ctx.shadowBlur = 9 + 6 * Math.sin(S.time * 5); }
     blit(aid ? CRATE.aid : CRATE.wood, c.x, c.y);
+    ctx.shadowBlur = 0;
     if (c.flash) { ctx.globalAlpha = 0.45; ctx.fillStyle = '#fff'; ctx.fillRect(c.x - 18, c.y - 18, 36, 36); ctx.globalAlpha = 1; }
     ctx.fillStyle = 'rgba(20,14,24,0.85)'; rr(ctx, c.x - 17, c.y + 13, 34, 17, 8.5); ctx.fill();
     ctx.font = `14px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -928,6 +1053,7 @@ import {
     rr(ctx, c.x - w / 2, c.y - 42, w, 19, 9.5); fs(ctx);
     tri(ctx, [c.x - 5, c.y - 24], [c.x + 5, c.y - 24], [c.x, c.y - 19]); ctx.fill();
     ctx.fillStyle = '#fff'; ctx.fillText(tag, c.x, c.y - 32);
+    ctx.restore();
   }
 
   function drawEnemy(e) {
@@ -949,7 +1075,14 @@ import {
     ctx.fillStyle = 'rgba(0,0,0,0.3)';
     for (const [x, y] of list) { oval(ctx, x, y + 5, 6.5, 2.6); ctx.fill(); }
     const moving = S.roadV > 5, gun = WEAPONS[S.wi].id;
-    for (const [x, y, i] of list) blit(soldierSprite(moving ? Math.floor(S.time * 8 + i * 0.37) % 2 : 0, i === 0, variant(i), gun), x, y - 6);
+    // Soldiers lean into a sideways move, and new ones pop into the formation.
+    const lean = Math.max(-0.22, Math.min(0.22, S.vx / 700));
+    for (const [x, y, i] of list) {
+      const spr = soldierSprite(moving ? Math.floor(S.time * 8 + i * 0.37) % 2 : 0, i === 0, variant(i), gun);
+      const pop = S.popT[i] > 0 ? easeOutBack(1 - S.popT[i] / 0.32) : 1;
+      if (Math.abs(lean) < 0.01 && pop === 1) { blit(spr, x, y - 6); continue; }
+      ctx.save(); ctx.translate(x, y + 5); ctx.rotate(lean); ctx.scale(pop, pop); blit(spr, 0, -11); ctx.restore();
+    }
     // The leader carries the squad's flag.
     const fx = S.x - 5, ftop = SQUAD_Y - 36;
     ctx.strokeStyle = OUT; ctx.lineWidth = 1.2; ctx.fillStyle = '#d6d2de'; ctx.fillRect(fx - 0.8, ftop, 1.6, 30);
@@ -1028,12 +1161,13 @@ import {
     drawBullets();
     drawParts();
     for (const r of S.rings) {
-      ctx.globalAlpha = Math.min(1, r.life * 2); ctx.strokeStyle = '#fff3d6'; ctx.lineWidth = 3;
+      ctx.globalAlpha = Math.min(1, r.life * 2); ctx.strokeStyle = r.c || '#fff3d6'; ctx.lineWidth = 3;
       disc(ctx, r.x, r.y, r.r); ctx.stroke();
     }
     ctx.globalAlpha = 1;
     S.props.forEach(p => drawProp(p, true));
     for (const d of DUST) { ctx.fillStyle = `rgba(255,236,205,${d.a})`; disc(ctx, d.x, d.y, d.r); ctx.fill(); }
+    drawLight();
     for (const f of S.floats) { ctx.globalAlpha = Math.min(1, f.life * 2); glowText(f.text, f.x, f.y, 20, f.c); }
     ctx.globalAlpha = 1;
     ctx.drawImage(VIGNETTE, -20, -20, W + 40, H + 40);
@@ -1053,10 +1187,13 @@ import {
       ctx.fillStyle = '#ff3340'; rr(ctx, ROAD_L + 12, 29, Math.max(0, (bw - 4) * boss.hp / boss.maxHp), 8, 4); ctx.fill();
     }
     if (S.banner) {
+      S.banner.d ??= S.banner.t;
+      const age = S.banner.d - S.banner.t, pop = age < 0.25 ? 0.5 + 0.5 * easeOutBack(age / 0.25) : 1;
+      ctx.save(); ctx.translate(W / 2, H * 0.36); ctx.scale(pop, pop);
       ctx.globalAlpha = Math.min(1, S.banner.t * 2);
-      glowText(S.banner.text, W / 2, H * 0.36, S.banner.text.length > 12 ? 34 : 42);
-      if (S.banner.sub) glowText(S.banner.sub, W / 2, H * 0.36 + 34, 16, '#ffb347');
-      ctx.globalAlpha = 1;
+      glowText(S.banner.text, 0, 0, S.banner.text.length > 12 ? 34 : 42);
+      if (S.banner.sub) glowText(S.banner.sub, 0, 34, 16, '#ffb347');
+      ctx.restore();
     }
   }
 
@@ -1138,6 +1275,7 @@ import {
     last = now;
     // A boss going down plays in slow motion for a moment.
     if (S.mode === 'play') { update(S.slow > 0 ? dt * 0.35 : dt); S.slow = Math.max(0, S.slow - dt); }
+    else if (S.mode === 'title' || S.mode === 'over') idle(dt);
     draw();
     hud();
     requestAnimationFrame(loop);
