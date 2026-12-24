@@ -2,6 +2,7 @@ import {
   W, H, ROAD_L, ROAD_R, SQUAD_Y, ROAD_SPEED, WEAPONS, ENEMIES, OBSTACLES, MAX_DRAWN,
   scaleHp, scaleBite, bossFor, spitHp, gateNeed, START_SQUAD, applyGate, improveGate, gateLabel,
   isGood, volley, wavePlan, slot, squadRadius, obstacleLoss, rng, isBossWave, keyVelocity, squadDps, bossHp, bossHorde, crateGives,
+  LANES, FIELD, laneOf, armoryTime, recruitEvery, RECRUIT_WALK, lanesPlan,
 } from './logic.js';
 import { createSound } from './sound.js';
 
@@ -18,7 +19,10 @@ import { createSound } from './sound.js';
     set(k, v) { try { localStorage.setItem(k, v); } catch { /* storage unavailable */ } },
   };
 
-  let best = +store.get('yowars.best') || 0;
+  // Best score per mode: Classic keeps the original key.
+  const BEST_KEY = { classic: 'yowars.best', lanes: 'yowars.best.lanes' };
+  const bests = { classic: +store.get(BEST_KEY.classic) || 0, lanes: +store.get(BEST_KEY.lanes) || 0 };
+  const MODE_NAME = { classic: 'Classic', lanes: 'Three Lanes' };
   // Sound level: all (effects and music), fx (effects only) or off. The old muted key stays.
   const snd = createSound(store.get('yowars.muted') === '1' ? 'off' : store.get('yowars.music') === '0' ? 'fx' : 'all');
   let S, scale = 1, last = 0, dragging = false;
@@ -27,6 +31,7 @@ import { createSound } from './sound.js';
 
   function fresh(saved = {}) {
     return {
+      kind: saved.kind === 'lanes' ? 'lanes' : 'classic', recruits: [], recruitT: 0.5, charge: 0,
       wave: saved.wave || 1, n: saved.n || START_SQUAD, wi: saved.wi || 0, boost: saved.boost || 0, score: saved.score || 0,
       x: MID, tx: MID, enemies: [], bullets: [], gates: [], crates: [], obstacles: [], spits: [],
       parts: [], floats: [], decals: [], corpses: [], fallen: [], props: [], rings: [], propNext: 0,
@@ -52,7 +57,11 @@ import { createSound } from './sound.js';
   const weaponName = () => WEAPONS[S.wi].name + (S.boost ? ` +${S.boost}` : '');
   const drawnCount = () => Math.min(S.n, MAX_DRAWN);
   const radius = () => squadRadius(S.n);
-  const clampX = (x, r) => Math.max(ROAD_L + r, Math.min(ROAD_R - r, x));
+  const lanes = () => S?.kind === 'lanes';
+  // The squad's bounds: the road in Classic, all three lanes in Three Lanes.
+  const clampX = (x, r) => { const [l, rt] = lanes() ? FIELD : [ROAD_L, ROAD_R]; return Math.max(l + r, Math.min(rt - r, x)); };
+  // The horde's bounds: in Three Lanes it never leaves the centre lane.
+  const clampE = (x, r) => lanes() ? Math.max(LANES.horde[0] + r, Math.min(LANES.horde[1] - r, x)) : clampX(x, r);
 
   // ---------- sound ----------
   const sfx = (name, opts) => snd.play(name, opts);
@@ -367,6 +376,27 @@ import { createSound } from './sound.js';
     }
   }
   const GROUND = buildGround();
+  function buildLanesGround() {
+    const [c, g] = makeCanvas(W, TILE_H, 2), r = rng(11);
+    g.fillStyle = '#d8b072'; g.fillRect(0, 0, W, TILE_H);
+    const paint = ([l, rt], base, specks) => {
+      g.fillStyle = base; g.fillRect(l, 0, rt - l, TILE_H);
+      for (let i = 0; i < 500; i++) { g.fillStyle = specks[i % specks.length]; g.fillRect(l + r() * (rt - l), r() * TILE_H, 1 + r() * 1.5, 1 + r() * 1.5); }
+    };
+    paint(LANES.armory, '#5a4636', ['#4c3a2c', '#6a5442', '#544032']);
+    paint(LANES.horde, '#34303a', ['#2c2831', '#3d3944', '#302c36']);
+    paint(LANES.recruits, '#3a4a44', ['#33423c', '#43544d', '#36463f']);
+    g.fillStyle = 'rgba(236,226,207,0.6)';
+    const mid = (LANES.horde[0] + LANES.horde[1]) / 2;
+    for (let y = 16; y < TILE_H; y += 64) g.fillRect(mid - 3, y, 6, 30);
+    for (const x of [LANES.armory[1], LANES.horde[0] - 7, LANES.horde[1], LANES.recruits[0] - 7]) for (let y = 0; y < TILE_H; y += 16) {
+      g.fillStyle = (y / 16) % 2 ? '#ece2cf' : '#c8362e'; g.fillRect(x, y, 7, 16);
+    }
+    g.fillStyle = 'rgba(0,0,0,0.22)';
+    g.fillRect(LANES.horde[0], 0, 4, TILE_H); g.fillRect(LANES.horde[1] - 4, 0, 4, TILE_H);
+    return c;
+  }
+  const GROUND_LANES = buildLanesGround();
   const VIGNETTE = (() => {
     const [c, g] = makeCanvas(W, H, 1);
     const rad = g.createRadialGradient(W / 2, H * 0.55, H * 0.3, W / 2, H * 0.55, H * 0.78);
@@ -413,6 +443,7 @@ import { createSound } from './sound.js';
   }
   function seedProps() {
     S.props = [];
+    if (lanes()) return;
     for (let y = -40; y < H; y += 130 + Math.random() * 120) S.props.push(makeProp(y));
     S.propNext = 140 + Math.random() * 160;
   }
@@ -421,7 +452,7 @@ import { createSound } from './sound.js';
   function addEnemy(type, x, y) {
     const d = ENEMIES[type], hp = scaleHp(type, S.wave);
     S.enemies.push({
-      type, x: clampX(x, d.r), y, hp, maxHp: hp, r: d.r, bite: scaleBite(type, S.wave), score: d.score, pv: (Math.random() * 3) | 0,
+      type, x: clampE(x, d.r), y, hp, maxHp: hp, r: d.r, bite: scaleBite(type, S.wave), score: d.score, pv: (Math.random() * 3) | 0,
       walk: d.walk * (1 + Math.min(S.wave, 15) * 0.03), flash: 0, ph: Math.random() * 6,
     });
   }
@@ -448,12 +479,12 @@ import { createSound } from './sound.js';
       S.crates.push({ x: ev.x, y: -30, hp: ev.hp, maxHp: ev.hp, reward: ev.reward, amount: ev.amount, flash: 0 });
     } else if (ev.kind === 'obstacle') {
       const o = OBSTACLES[ev.type];
-      S.obstacles.push({ type: ev.type, cx: ev.x, x: ev.x, w: ev.w, h: o.h, sweep: o.sweep || 0, y: -o.h, used: false, ph: Math.random() * 6, spin: 0 });
+      S.obstacles.push({ type: ev.type, cx: ev.x, x: ev.x, w: ev.w, h: o.h, sweep: ev.sweep ?? (o.sweep || 0), y: -o.h, used: false, ph: Math.random() * 6, spin: 0 });
     }
   }
 
   function startWave() {
-    S.plan = wavePlan(S.wave, seed);
+    S.plan = (lanes() ? lanesPlan : wavePlan)(S.wave, seed);
     S.pi = 0; S.t = 0; S.clearT = 0;
     S.banner = { text: `Wave ${S.wave}`, t: 1.6 };
     sfx('wave');
@@ -545,6 +576,18 @@ import { createSound } from './sound.js';
     }
   }
 
+  // A new weapon, or a damage upgrade once it is not available.
+  function upgrade(next, x, y) {
+    if (next) {
+      S.wi++;
+      float(x, y, WEAPONS[S.wi].name + '!', '#ffb347');
+      S.banner = { text: WEAPONS[S.wi].name, sub: 'new weapon', t: 1.3 };
+    } else {
+      S.boost++;
+      float(x, y, 'Damage +15%', '#ffb347');
+      S.banner = { text: weaponName(), sub: 'damage upgrade', t: 1.3 };
+    }
+  }
   function breakCrate(c) {
     c.dead = true;
     puff(c.x, c.y, c.reward === 'aid' ? '#ffffff' : '#c98a4a', 14, 150);
@@ -553,15 +596,8 @@ import { createSound } from './sound.js';
       S.parts.push({ x: c.x, y: c.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 0.55 + Math.random() * 0.25, c: c.reward === 'aid' ? '#eee7da' : '#b8783a', size: 3, plank: true, rot: a, vr: (Math.random() - 0.5) * 20 });
     }
     S.rings.push({ x: c.x, y: c.y, r: 10, life: 0.35, max: 50 });
-    if (c.reward === 'weapon' && crateGives(S.wi, S.wave) === 'next') {
-      S.wi++;
-      float(c.x, c.y, WEAPONS[S.wi].name + '!', '#ffb347');
-      S.banner = { text: WEAPONS[S.wi].name, sub: 'new weapon', t: 1.3 };
-    } else if (c.reward === 'weapon') {
-      S.boost++;
-      float(c.x, c.y, 'Damage +15%', '#ffb347');
-      S.banner = { text: weaponName(), sub: 'damage upgrade', t: 1.3 };
-    } else {
+    if (c.reward === 'weapon') upgrade(crateGives(S.wi, S.wave) === 'next', c.x, c.y);
+    else {
       S.n = applyGate(S.n, '+', c.amount);
       float(c.x, c.y, `+${c.amount} aid`, '#ffffff');
     }
@@ -656,11 +692,41 @@ import { createSound } from './sound.js';
     return e.walk;
   }
 
+  // Three Lanes: recruits walk down the right lane, the armory charges on the left.
+  function updateLanes(dt, road, rad) {
+    if ((S.recruitT -= dt) <= 0) {
+      S.recruitT += recruitEvery(S.wave);
+      const [l, r] = LANES.recruits;
+      S.recruits.push({ x: l + 14 + Math.random() * (r - l - 28), y: -20, v: (Math.random() * 6) | 0, ph: Math.random() * 6 });
+    }
+    for (const c of S.recruits) {
+      c.y += road + RECRUIT_WALK * dt; c.ph += dt * 8;
+      if (!c.got && Math.abs(c.y - SQUAD_Y) < rad * 0.75 + 8 && Math.abs(c.x - S.x) < rad + 6) {
+        c.got = true; S.n = applyGate(S.n, '+', 1);
+        float(c.x, c.y - 16, '+1', '#9cc9ff'); sfx('recruit');
+      }
+    }
+    S.recruits = S.recruits.filter(c => !c.got && c.y < H + 30);
+    if (laneOf(S.x) === 'armory') {
+      const need = armoryTime(S.wi, S.boost), before = Math.floor(S.charge);
+      S.charge += dt;
+      if (Math.floor(S.charge) > before && S.charge < need) sfx('armoryTick');
+      if (S.charge >= need) {
+        S.charge = 0;
+        upgrade(S.wi < WEAPONS.length - 1, ARMORY_X, SQUAD_Y - 40);
+        S.rings.push({ x: ARMORY_X, y: SQUAD_Y, r: 20, life: 0.5, max: 70, c: '#ffb347' });
+        sfx('upgrade');
+      }
+    }
+    S.breachT = Math.max(0, (S.breachT || 0) - dt);
+  }
+  const ARMORY_X = (LANES.armory[0] + LANES.armory[1]) / 2;
+
   // Roadside props and dust; also used to keep the title screen moving.
   function moveScenery(dt, road) {
     for (const p of S.props) p.y += road;
     S.props = S.props.filter(p => p.y < H + 90);
-    if (road > 0 && (S.propNext -= road) <= 0) { S.props.push(makeProp(-70)); S.propNext = 140 + Math.random() * 180; }
+    if (road > 0 && !lanes() && (S.propNext -= road) <= 0) { S.props.push(makeProp(-70)); S.propNext = 140 + Math.random() * 180; }
     for (const d of DUST) {
       d.x += d.vx * dt; d.y += road * 0.6 + 5 * dt;
       if (d.x < -5) d.x += W + 10;
@@ -679,7 +745,11 @@ import { createSound } from './sound.js';
     S.time += dt; S.t += dt;
     // A boss waits until the last gate, obstacle and crate have passed, so the road stops as it arrives.
     const roadBusy = () => S.gates.some(g => !g.used) || S.obstacles.some(o => !o.used) || S.crates.length;
-    while (S.pi < S.plan.length && S.plan[S.pi].t <= S.t && !(S.plan[S.pi].kind === 'boss' && roadBusy())) spawn(S.plan[S.pi++]);
+    while (S.pi < S.plan.length && S.plan[S.pi].t <= S.t && !(S.plan[S.pi].kind === 'boss' && roadBusy())) {
+      const ev = S.plan[S.pi++];
+      // In Three Lanes the horde keeps coming during a boss fight, but no new obstacles.
+      if (!(lanes() && ev.kind === 'obstacle' && S.enemies.some(e => e.boss))) spawn(ev);
+    }
 
     // Now and then someone in the horde groans.
     if (S.enemies.length && (S.groanT = (S.groanT ?? 2) - dt) <= 0) { S.groanT = 1.5 + Math.random() * 3.5; sfx('groan'); }
@@ -690,7 +760,7 @@ import { createSound } from './sound.js';
       const h = bossHorde(S.wave, bossOn.mini) || { every: 99, count: 0 };
       S.hordeT = h.every;
       for (let i = 0; i < h.count; i++)
-        addEnemy(h.runners && i % 3 === 2 ? 'runner' : 'grunt', ROAD_L + 20 + Math.random() * (ROAD_R - ROAD_L - 40), -20 - Math.random() * 50);
+        addEnemy(h.runners && i % 3 === 2 ? 'runner' : 'grunt', ...[lanes() ? LANES.horde : [ROAD_L, ROAD_R]].map(([l, r]) => l + 20 + Math.random() * (r - l - 40)), -20 - Math.random() * 50);
     }
 
     // The squad halts for a boss fight once nothing is left on the road to walk through.
@@ -741,15 +811,23 @@ import { createSound } from './sound.js';
         const lat = (e.charging > 0 ? 220 : e.boss ? 20 : 24 + e.walk * 0.6) * dt;
         e.x += Math.sign(goal - e.x) * Math.min(Math.abs(goal - e.x), lat);
       }
-      e.x = clampX(e.x, e.r * 0.6);
+      e.x = clampE(e.x, e.r * 0.6);
       const reach = rad * 0.75;
       if (e.hp > 0 && e.y + e.r * 0.8 > SQUAD_Y - reach && e.y - e.r < SQUAD_Y + reach && Math.abs(e.x - S.x) < rad + e.r * 0.6) {
         loseSoldiers(Math.min(S.n, Math.max(1, Math.ceil(e.bite * e.hp / e.maxHp))));
         e.gone = true;
         splat(e.x, e.y, e.r * 0.8, '#5a1f2c');
       }
+      if (lanes() && e.hp > 0 && !e.gone && e.y - e.r > SQUAD_Y + 24) {
+        const loss = Math.min(S.n, e.boss ? (e.mini ? e.bite : S.n) : Math.max(1, Math.ceil(e.bite * e.hp / e.maxHp)));
+        e.gone = true;
+        S.breachT = 0.5;
+        float(e.x, SQUAD_Y + 30, 'breach!', '#ff6b74');
+        loseSoldiers(loss);
+      }
       if (e.y > H + 60) e.gone = true;
     }
+    if (lanes()) updateLanes(dt, road, rad);
     S.enemies = S.enemies.filter(e => e.hp > 0 && !e.gone);
 
     for (const p of S.spits) {
@@ -831,7 +909,7 @@ import { createSound } from './sound.js';
   // ---------- drawing ----------
   function drawGround() {
     const off = S.scroll % TILE_H;
-    for (let y = off - TILE_H; y < H; y += TILE_H) ctx.drawImage(GROUND, 0, y, W, TILE_H);
+    for (let y = off - TILE_H; y < H; y += TILE_H) ctx.drawImage(lanes() ? GROUND_LANES : GROUND, 0, y, W, TILE_H);
   }
 
   function drawDecals() {
@@ -1089,6 +1167,58 @@ import { createSound } from './sound.js';
     }
   }
 
+  // The armory: the pad being charged at the squad's line, the next two waiting above it.
+  function drawArmory() {
+    const pads = [];
+    for (let k = 0; k < 3; k++) {
+      const wi = Math.min(WEAPONS.length - 1, S.wi + 1 + k), atMax = S.wi + 1 + k > WEAPONS.length - 1;
+      const boost = atMax ? S.boost + (S.wi + 1 + k) - (WEAPONS.length - 1) - 1 : 0;
+      const secs = atMax ? armoryTime(WEAPONS.length - 1, boost) : armoryTime(wi - 1, 0);
+      pads.push({ name: atMax ? 'Damage +15%' : WEAPONS[wi].name, secs, y: SQUAD_Y - 4 - k * 150 });
+    }
+    const on = laneOf(S.x) === 'armory';
+    pads.forEach((p, k) => {
+      const x = ARMORY_X, y = p.y, active = k === 0;
+      ctx.globalAlpha = active ? 1 : 0.6;
+      ctx.fillStyle = active && on ? 'rgba(255,170,60,0.22)' : 'rgba(255,138,31,0.1)';
+      rr(ctx, x - 38, y - 36, 76, 72, 14); ctx.fill();
+      ctx.setLineDash([6, 5]); ctx.strokeStyle = 'rgba(255,170,90,0.75)'; ctx.lineWidth = 2; rr(ctx, x - 38, y - 36, 76, 72, 14); ctx.stroke(); ctx.setLineDash([]);
+      blit(CRATE.wood, x, y - 2, 0.85);
+      ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(0,0,0,0.45)'; disc(ctx, x, y - 2, 29); ctx.stroke();
+      if (active && S.charge > 0) {
+        ctx.strokeStyle = '#ffb347'; ctx.beginPath();
+        ctx.arc(x, y - 2, 29, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, S.charge / p.secs)); ctx.stroke();
+      }
+      // The squad stands on the active pad, so its name goes below, with the timer.
+      const ty = active ? y + 44 : y - 43;
+      ctx.font = `12px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      const w = Math.min(84, ctx.measureText(p.name).width + 14);
+      ctx.fillStyle = '#ff8a1f'; ctx.strokeStyle = OUT; ctx.lineWidth = 1.2; rr(ctx, x - w / 2, ty - 9, w, 18, 9); fs(ctx);
+      ctx.fillStyle = '#fff'; ctx.fillText(p.name, x, ty, 80);
+      const label = active && S.charge > 0 ? `${S.charge.toFixed(1)} / ${p.secs}s` : `${p.secs}s`;
+      glowText(label, x, active ? y + 62 : y + 46, 13, active && S.charge > 0 ? '#ffe39a' : '#f3e6d4');
+      ctx.globalAlpha = 1;
+    });
+  }
+  function drawRecruits() {
+    for (const c of S.recruits) {
+      ctx.fillStyle = 'rgba(0,0,0,0.3)'; oval(ctx, c.x, c.y + 5, 6.5, 2.6); ctx.fill();
+      blit(soldierSprite(Math.floor(c.ph) % 2, false, c.v, 'pistol'), c.x, c.y - 6);
+      ctx.fillStyle = '#3d7be0'; ctx.strokeStyle = OUT; ctx.lineWidth = 1.2; rr(ctx, c.x - 11, c.y - 34, 22, 14, 7); fs(ctx);
+      ctx.font = `11px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#fff'; ctx.fillText('+1', c.x, c.y - 27);
+    }
+  }
+  function drawLaneLabels() {
+    if (S.wave !== 1 || S.t > 7) return;
+    ctx.globalAlpha = Math.min(1, (7 - S.t) / 1.5);
+    for (const [[l, r], t, c] of [[LANES.armory, 'ARMORY', '#ffb347'], [LANES.horde, 'HORDE', '#ff6b74'], [LANES.recruits, 'RECRUITS', '#9cc9ff']]) {
+      const x = (l + r) / 2;
+      ctx.fillStyle = 'rgba(20,14,24,0.75)'; rr(ctx, x - 40, 34, 80, 20, 10); ctx.fill();
+      glowText(t, x, 44, 12, c);
+    }
+    ctx.globalAlpha = 1;
+  }
+
   function drawSquad() {
     const k = drawnCount(), list = [];
     for (let i = 0; i < k; i++) { const [ox, oy] = slot(i); list.push([S.x + ox, SQUAD_Y + oy, i]); }
@@ -1169,6 +1299,7 @@ import { createSound } from './sound.js';
     ctx.setTransform(scale, 0, 0, scale, 0, 0);
     if (S.shake > 0) ctx.translate((Math.random() - 0.5) * S.shake * 18, (Math.random() - 0.5) * S.shake * 18);
     drawGround();
+    if (lanes()) { drawArmory(); drawRecruits(); }
     S.props.forEach(p => drawProp(p, false));
     drawDecals();
     drawCorpses();
@@ -1189,6 +1320,10 @@ import { createSound } from './sound.js';
     S.props.forEach(p => drawProp(p, true));
     for (const d of DUST) { ctx.fillStyle = `rgba(255,236,205,${d.a})`; disc(ctx, d.x, d.y, d.r); ctx.fill(); }
     drawLight();
+    if (lanes()) {
+      drawLaneLabels();
+      if (S.breachT > 0) { ctx.globalAlpha = S.breachT; ctx.fillStyle = '#ff3340'; ctx.fillRect(LANES.horde[0], H - 8, LANES.horde[1] - LANES.horde[0], 8); ctx.globalAlpha = 1; }
+    }
     for (const f of S.floats) { ctx.globalAlpha = Math.min(1, f.life * 2); glowText(f.text, f.x, f.y, 20, f.c); }
     ctx.globalAlpha = 1;
     ctx.drawImage(VIGNETTE, -20, -20, W + 40, H + 40);
@@ -1221,26 +1356,27 @@ import { createSound } from './sound.js';
   // ---------- HUD and overlays ----------
   const hudEls = { wave: $('hWave'), squad: $('hSquad'), weapon: $('hWeapon'), score: $('hScore'), best: $('hBest') };
   function hud() {
-    const v = { wave: S.wave, squad: S.n, weapon: weaponName(), score: S.score, best: Math.max(best, S.score) };
+    const v = { wave: S.wave, squad: S.n, weapon: weaponName(), score: S.score, best: Math.max(bests[S.kind], S.score) };
     for (const k in v) if (hudEls[k].textContent !== String(v[k])) hudEls[k].textContent = v[k];
   }
 
   const ov = $('overlay');
   function showOverlay(kind) {
     const t = {
-      title: ['Hold the road', 'Steer your squad around obstacles and through the right gates, shoot crates for aid and better weapons, and stop the horde and its bosses.', 'Play'],
-      paused: ['Paused', `Wave ${S.wave} · ${S.n} soldiers · ${weaponName()}`, 'Resume'],
-      over: ['Overrun', `You reached wave ${S.wave} with ${S.score} points. Best: ${best}.`, 'Play again'],
+      title: ['Hold the road', 'Classic: steer through the right gates and shoot crates. Three Lanes: weapons on the left, recruits on the right, the horde in the middle.', 'Classic', 'Three Lanes'],
+      paused: ['Paused', `${MODE_NAME[S.kind]} · wave ${S.wave} · ${S.n} soldiers · ${weaponName()}`, 'Resume'],
+      over: ['Overrun', `${MODE_NAME[S.kind]}: you reached wave ${S.wave} with ${S.score} points. Best: ${bests[S.kind]}.`, 'Classic', 'Three Lanes'],
     }[kind];
     $('ovTitle').textContent = t[0]; $('ovText').textContent = t[1]; $('ovBtn').textContent = t[2];
+    $('ovBtn2').hidden = !t[3]; if (t[3]) $('ovBtn2').textContent = t[3];
     ov.hidden = false;
     $('ovBtn').focus({ preventScroll: true });
   }
 
-  function play() {
+  function play(kind = 'classic') {
     unlockAudio();
     if (S.mode === 'paused') { if (!S.plan.length) startWave(); }
-    else { S = fresh(); seedProps(); startWave(); }
+    else { S = fresh({ kind }); seedProps(); startWave(); }
     S.mode = 'play'; ov.hidden = true; last = 0;
   }
   function pause() {
@@ -1249,7 +1385,7 @@ import { createSound } from './sound.js';
   }
   function gameOver() {
     S.mode = 'over';
-    if (S.score > best) { best = S.score; store.set('yowars.best', best); }
+    if (S.score > bests[S.kind]) { bests[S.kind] = S.score; store.set(BEST_KEY[S.kind], S.score); }
     sfx('over');
     showOverlay('over');
   }
@@ -1269,7 +1405,8 @@ import { createSound } from './sound.js';
   addEventListener('keyup', e => { keys[e.key.length === 1 ? e.key.toLowerCase() : e.key] = false; });
   addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
   document.addEventListener('visibilitychange', () => { if (document.hidden && S) pause(); });
-  $('ovBtn').addEventListener('click', play);
+  $('ovBtn').addEventListener('click', () => play('classic'));
+  $('ovBtn2').addEventListener('click', () => play('lanes'));
   $('pauseBtn').addEventListener('click', () => S.mode === 'play' ? pause() : S.mode === 'paused' && play());
   const soundBtn = $('soundBtn');
   const LEVELS = { all: ['Sound on', 'true'], fx: ['No music', 'mixed'], off: ['Sound off', 'false'] };
@@ -1314,7 +1451,7 @@ import { createSound } from './sound.js';
   globalThis.yowarsDebug = { get state() { return S; } };
 
   // Keep a run going across a republish: restore wave, squad, weapon and score into a paused game.
-  hot?.snapshot?.(() => S && (S.mode === 'play' || S.mode === 'paused') ? { wave: S.wave, n: S.n, wi: S.wi, boost: S.boost, score: S.score } : {});
+  hot?.snapshot?.(() => S && (S.mode === 'play' || S.mode === 'paused') ? { wave: S.wave, n: S.n, wi: S.wi, boost: S.boost, score: S.score, kind: S.kind } : {});
 
   // A run left for the help page (or another tab load) comes back paused.
   const session = {
@@ -1322,7 +1459,7 @@ import { createSound } from './sound.js';
     set(v) { try { sessionStorage.setItem('yowars.run', JSON.stringify(v)); } catch { /* storage unavailable */ } },
   };
   addEventListener('pagehide', () => {
-    if (S && (S.mode === 'play' || S.mode === 'paused')) session.set({ wave: S.wave, n: S.n, wi: S.wi, boost: S.boost, score: S.score });
+    if (S && (S.mode === 'play' || S.mode === 'paused')) session.set({ wave: S.wave, n: S.n, wi: S.wi, boost: S.boost, score: S.score, kind: S.kind });
   });
 
   function start(data) {

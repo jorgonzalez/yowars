@@ -17,6 +17,12 @@ along a road while a horde walks down at you. The squad fires on its own.
   Spitter (lobs goo you can shoot down) and Charger (lunges down a lane it marks red).
   After the fourth they come back bigger and tougher, with brute escorts.
 
+- **Three Lanes mode** (picked on the start screen) splits the road in three: an
+  armory on the left, where standing on a pad charges the next weapon (longer for better
+  ones), the horde, its obstacles and bosses in the centre, and a stream of +1 recruits on
+  the right. Zombies that get past the squad's line break through and take soldiers
+  wherever the squad is.
+
 **Play it in your browser: <https://jorgonzalez.github.io/yowars/>**
 
 Plain HTML, CSS and JavaScript modules with no build step and no dependencies.

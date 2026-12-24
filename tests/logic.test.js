@@ -151,3 +151,31 @@ test('weapons unlock by wave, and a wave has at most one weapon crate', () => {
       assert.ok(wavePlan(wave, seed).filter(e => e.kind === 'crate' && e.reward === 'weapon').length <= 1);
   assert.equal(WEAPON_WAVE.length, WEAPONS.length);
 });
+
+import { LANES, FIELD, laneOf, armoryTime, ARMORY_TIME, recruitEvery, lanesPlan } from '../logic.js';
+
+test('three lanes: lanes, armory times and recruits', () => {
+  assert.equal(laneOf(LANES.armory[0] + 10), 'armory');
+  assert.equal(laneOf((LANES.horde[0] + LANES.horde[1]) / 2), 'horde');
+  assert.equal(laneOf(LANES.recruits[1] - 10), 'recruits');
+  assert.ok(FIELD[0] <= LANES.armory[0] && FIELD[1] >= LANES.recruits[1]);
+  for (let wi = 1; wi < WEAPONS.length - 1; wi++) assert.ok(armoryTime(wi, 0) > armoryTime(wi - 1, 0), 'better weapons take longer');
+  assert.ok(armoryTime(WEAPONS.length - 1, 0) > ARMORY_TIME.at(-1));
+  assert.ok(armoryTime(WEAPONS.length - 1, 3) > armoryTime(WEAPONS.length - 1, 0));
+  assert.ok(recruitEvery(10) < recruitEvery(1) && recruitEvery(99) >= 0.3);
+});
+
+test('three lanes: everything in the plan stays in the centre lane', () => {
+  const [L, R] = LANES.horde;
+  for (let wave = 1; wave <= 15; wave++) for (let seed = 1; seed <= 10; seed++) {
+    const plan = lanesPlan(wave, seed);
+    assert.ok(!plan.some(e => e.kind === 'gate' || e.kind === 'crate'));
+    for (const e of plan) {
+      if (e.kind === 'obstacle') assert.ok(e.x - e.w / 2 - e.sweep >= L - 0.01 && e.x + e.w / 2 + e.sweep <= R + 0.01, `obstacle in lane, wave ${wave}`);
+      else assert.ok(e.x >= L && e.x <= R);
+    }
+    assert.equal(plan.some(e => e.kind === 'boss'), isBossWave(wave));
+    const boss = plan.find(e => e.kind === 'boss');
+    if (boss) assert.ok(plan.some(e => e.kind === 'enemies' && e.t > boss.t), 'the horde keeps coming after the boss');
+  }
+});

@@ -236,3 +236,47 @@ export function wavePlan(wave, seed) {
     : { t: len + 1, kind: 'enemies', type: wave >= 2 ? 'brute' : 'grunt', count: wave >= 2 ? 1 + Math.floor(wave / 3) : 6, x: mid });
   return ev.sort((a, b) => a.t - b.t);
 }
+
+// ---------- Three Lanes mode ----------
+// Left: the armory, where standing still charges the next weapon. Centre: the horde, its
+// obstacles and bosses. Right: a steady stream of +1 recruits. The squad steers across all three.
+export const LANES = { armory: [14, 104], horde: [114, 286], recruits: [296, 386] };
+export const FIELD = [14, 386];
+export const laneOf = x => (x < (LANES.armory[1] + LANES.horde[0]) / 2 ? 'armory'
+  : x > (LANES.horde[1] + LANES.recruits[0]) / 2 ? 'recruits' : 'horde');
+
+// Seconds of standing in the armory to collect the next weapon; better weapons take longer.
+// Index is the weapon being collected. After the Laser, each damage upgrade takes longer still.
+export const ARMORY_TIME = [0, 6, 12, 20, 30];
+export const armoryTime = (wi, boost) =>
+  wi < WEAPONS.length - 1 ? ARMORY_TIME[wi + 1] : 32 + 4 * boost;
+
+// Seconds between two +1 recruits; they come a little faster each wave.
+export const recruitEvery = wave => Math.max(0.3, 0.75 - 0.03 * (wave - 1));
+export const RECRUIT_WALK = 40;
+
+// A crowded centre lane: more and bigger groups than Classic, obstacles in the lane only,
+// and on boss waves the boss arrives halfway through, in the middle of the horde.
+export function lanesPlan(wave, seed) {
+  const r = rng(seed * 131 + wave * 7907);
+  const ev = [];
+  const [L, R] = LANES.horde, w = R - L, mid = (L + R) / 2;
+  const len = 28 + Math.min(wave * 2, 20);
+  const gap = Math.max(0.4, 1.6 - wave * 0.09);
+  for (let t = 1.5; t < len; t += gap * (0.6 + r() * 0.8)) {
+    const k = r();
+    const type = wave >= 3 && k < 0.1 ? 'brute' : wave >= 2 && k < 0.38 ? 'runner' : 'grunt';
+    const count = type === 'brute' ? 1 : 1 + Math.floor(r() * Math.min(1 + wave * 2, 14));
+    ev.push({ t, kind: 'enemies', type, count, x: L + 24 + r() * (w - 48) });
+  }
+  for (let t = 5; t < len - 1; t += Math.max(3, 6.5 - wave * 0.3) + r() * 3) {
+    const k = r();
+    const type = k < 0.5 ? 'spikes' : wave >= 2 && k < 0.8 ? 'saw' : wave >= 3 ? 'pit' : 'spikes';
+    const ow = Math.round(type === 'spikes' ? 50 + r() * 50 : type === 'saw' ? OBSTACLES.saw.minW : 70 + r() * 40);
+    const sweep = type === 'saw' ? 45 : 0;
+    ev.push({ t, kind: 'obstacle', type, w: ow, sweep, x: L + ow / 2 + sweep + r() * (w - ow - 2 * sweep) });
+  }
+  if (isBossWave(wave)) ev.push({ t: len * 0.55, kind: 'boss', x: mid });
+  ev.push({ t: len + 1, kind: 'enemies', type: wave >= 2 ? 'brute' : 'grunt', count: wave >= 2 ? 1 + Math.floor(wave / 3) : 6, x: mid });
+  return ev.sort((a, b) => a.t - b.t);
+}
