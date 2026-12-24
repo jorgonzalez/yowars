@@ -4,6 +4,12 @@ Versions are `major.minor.patch`, set in `package.json` (`version`) and shown at
 foot of the help page (`help.html`). Each change adds an entry under `## Unreleased`;
 a release turns it into a numbered, dated section.
 
+## 0.4.1 - 2026-12-24
+
+- From wave 7 on, blue + gates and aid crates give more soldiers: 12% more for each
+  wave past 6 (+12% at wave 7, +36% at wave 9), up to 1.8 times. It is easier to
+  recover from losses against the tougher late waves; waves 1 to 6 are unchanged.
+
 ## 0.4.0 - 2026-12-24
 
 Better graphics:

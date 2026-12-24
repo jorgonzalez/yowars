@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { gateNeed, weaponDps, WEAPON_BOOST, obstacleLoss, ROAD_L, ROAD_R, bossFor, BOSSES, isBossWave, scaleBite, firepower, applyGate, improveGate, gateLabel, isGood, volley, wavePlan, scaleHp, WEAPONS, MAX_SQUAD, MAX_SHOOTERS } from '../logic.js';
+import { gainScale, gateNeed, weaponDps, WEAPON_BOOST, obstacleLoss, ROAD_L, ROAD_R, bossFor, BOSSES, isBossWave, scaleBite, firepower, applyGate, improveGate, gateLabel, isGood, volley, wavePlan, scaleHp, WEAPONS, MAX_SQUAD, MAX_SHOOTERS } from '../logic.js';
 
 test('gates apply their operation and stay in range', () => {
   assert.equal(applyGate(5, '+', 3), 8);
@@ -101,4 +101,13 @@ test('every red gate improves when shot enough, a divider more slowly', () => {
   }
   assert.deepEqual(improveGate({ op: '/', v: 2 }), { op: '-', v: 1 });
   assert.equal(gateNeed(4, { op: '/', v: 2 }), 3 * gateNeed(4, { op: '-', v: 2 }));
+});
+
+test('troop gains grow a little from wave 7 on, and only from there', () => {
+  for (let w = 1; w <= 6; w++) assert.equal(gainScale(w), 1);
+  assert.ok(gainScale(7) > 1 && gainScale(7) < 1.2);
+  for (let w = 7; w < 20; w++) assert.ok(gainScale(w + 1) >= gainScale(w));
+  assert.equal(gainScale(30), 1.8);
+  const aid = w => wavePlan(w, 3).filter(e => e.kind === 'crate').map(e => e.amount);
+  assert.ok(aid(9).every(a => a === Math.round((3 + 9 * 2) * gainScale(9))));
 });
