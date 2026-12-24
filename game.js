@@ -1,7 +1,7 @@
 import {
   W, H, ROAD_L, ROAD_R, SQUAD_Y, ROAD_SPEED, WEAPONS, ENEMIES, OBSTACLES, MAX_DRAWN,
   scaleHp, scaleBite, bossFor, spitHp, gateNeed, START_SQUAD, applyGate, improveGate, gateLabel,
-  isGood, volley, wavePlan, slot, squadRadius, obstacleLoss, rng, isBossWave, keyVelocity,
+  isGood, volley, wavePlan, slot, squadRadius, obstacleLoss, rng, isBossWave, keyVelocity, squadDps, bossHp, bossHorde,
 } from './logic.js';
 
 {
@@ -443,9 +443,10 @@ import {
       for (let i = 0; i < ev.count; i++)
         addEnemy(ev.type, ev.x + ((i % 3) - 1) * 26 + (Math.random() - 0.5) * 10, -20 - Math.floor(i / 3) * 28 - Math.random() * 8);
     } else if (ev.kind === 'boss') {
-      const b = bossFor(S.wave);
+      const b = bossFor(S.wave), hp = bossHp(b.hp, squadDps(S.n, S.wi, S.boost), b.mini);
+      S.hordeT = 1.5;
       S.enemies.push({
-        type: 'boss', boss: b, mini: b.mini, x: ev.x, y: -b.r * 1.3, hp: b.hp, maxHp: b.hp, r: b.r, walk: b.walk,
+        type: 'boss', boss: b, mini: b.mini, x: ev.x, y: -b.r * 1.3, hp, maxHp: hp, r: b.r, walk: b.walk,
         bite: b.bite, score: b.score, flash: 0, ph: 0, abT: b.every || 0, wind: 0, charging: 0, tx: ev.x,
       });
       for (let i = 0; i < b.escorts; i++) addEnemy('brute', ev.x + (i % 2 ? 1 : -1) * (b.r + 26 + Math.floor(i / 2) * 22), -b.r - 10);
@@ -677,6 +678,15 @@ import {
   function update(dt) {
     S.time += dt; S.t += dt;
     while (S.pi < S.plan.length && S.plan[S.pi].t <= S.t) spawn(S.plan[S.pi++]);
+
+    // Hordes of small attackers keep coming while a boss is alive.
+    const bossOn = S.enemies.find(e => e.boss);
+    if (bossOn && (S.hordeT -= dt) <= 0) {
+      const h = bossHorde(S.wave, bossOn.mini);
+      S.hordeT = h.every;
+      for (let i = 0; i < h.count; i++)
+        addEnemy(h.runners && i % 3 === 2 ? 'runner' : 'grunt', ROAD_L + 20 + Math.random() * (ROAD_R - ROAD_L - 40), -20 - Math.random() * 50);
+    }
 
     // The squad halts for a boss fight once nothing is left on the road to walk through.
     const halt = S.enemies.some(e => e.boss) && !S.gates.some(g => !g.used) && !S.obstacles.some(o => !o.used) && !S.crates.length;
