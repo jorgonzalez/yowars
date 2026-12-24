@@ -180,10 +180,10 @@ test('three lanes: everything in the plan stays in the centre lane', () => {
   }
 });
 
-test('late bosses walk faster each wave from wave 11', () => {
-  for (let w = 1; w <= 10; w++) assert.equal(bossPace(w), 1);
-  assert.ok(bossPace(13) > bossPace(11) && bossPace(11) > 1);
-  assert.equal(bossPace(40), 3);
+test('bosses walk faster each wave from wave 6', () => {
+  for (let w = 1; w <= 5; w++) assert.equal(bossPace(w), 1);
+  assert.ok(bossPace(10) > bossPace(8) && bossPace(8) > bossPace(6) && bossPace(6) > 1);
+  assert.equal(bossPace(40), 3.5);
   assert.equal(bossFor(15).walk, BOSSES[2].walk * bossPace(15));
   assert.equal(bossFor(5).walk, BOSSES[0].walk);
 });

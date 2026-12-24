@@ -4,6 +4,12 @@ Versions are `major.minor.patch`, set in `package.json` (`version`) and shown at
 foot of the help page (`help.html`). Each change adds an entry under `## Unreleased`;
 a release turns it into a numbered, dated section.
 
+## 0.9.3 - 2026-12-24
+
+- Bosses start walking faster from wave 6 instead of wave 11 (×1.3 at wave 6, +0.3 a
+  wave, at most ×3.5). The wave 8 young Broodmother now gets about a third of the way
+  down the road instead of staying at the top.
+
 ## 0.9.2 - 2026-12-24
 
 - The pause screen no longer shows a "Three Lanes" button, which threw the paused run
