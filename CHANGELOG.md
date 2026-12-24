@@ -4,6 +4,14 @@ Versions are `major.minor.patch`, set in `package.json` (`version`) and shown at
 foot of the help page (`help.html`). Each change adds an entry under `## Unreleased`;
 a release turns it into a numbered, dated section.
 
+## 0.6.0 - 2026-12-24
+
+- Bosses put up a fight: a boss gets at least enough health to last about 9 seconds
+  against the squad's full fire (5 for a young boss), and hordes of grunts and runners
+  keep coming while it is alive. Big boss fights went from about 3.5 s to 13 s.
+- Late waves are fairer: how many soldiers a bite takes grows 1.2x a wave up to wave 10
+  and only 1.07x after, so big squads are no longer torn apart around wave 12.
+
 ## 0.5.1 - 2026-12-24
 
 - Keyboard steering feels direct: the squad moves at a steady speed while an arrow

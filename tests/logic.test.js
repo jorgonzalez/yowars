@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { keyVelocity, KEY_SPEED, gainScale, gateNeed, weaponDps, WEAPON_BOOST, obstacleLoss, ROAD_L, ROAD_R, bossFor, BOSSES, isBossWave, scaleBite, firepower, applyGate, improveGate, gateLabel, isGood, volley, wavePlan, scaleHp, WEAPONS, MAX_SQUAD, MAX_SHOOTERS } from '../logic.js';
+import { squadDps, bossHp, bossHorde, BOSS_MIN_FIGHT, keyVelocity, KEY_SPEED, gainScale, gateNeed, weaponDps, WEAPON_BOOST, obstacleLoss, ROAD_L, ROAD_R, bossFor, BOSSES, isBossWave, scaleBite, firepower, applyGate, improveGate, gateLabel, isGood, volley, wavePlan, scaleHp, WEAPONS, MAX_SQUAD, MAX_SHOOTERS } from '../logic.js';
 
 test('gates apply their operation and stay in range', () => {
   assert.equal(applyGate(5, '+', 3), 8);
@@ -120,4 +120,20 @@ test('keyboard steering reaches its speed quickly and stops on release', () => {
   assert.ok(v <= KEY_SPEED, 'never faster than the key speed');
   assert.equal(keyVelocity(v, 0, 1 / 60), 0, 'released: no slide');
   assert.ok(keyVelocity(KEY_SPEED, -1, 1 / 60) < KEY_SPEED, 'turning round slows first');
+});
+
+test('bosses last against a big squad, and bring hordes', () => {
+  const dps = squadDps(600, WEAPONS.length - 1, 6);
+  assert.equal(bossHp(100, dps, false), Math.round(dps * BOSS_MIN_FIGHT.big));
+  assert.equal(bossHp(100, dps, true), Math.round(dps * BOSS_MIN_FIGHT.mini));
+  assert.equal(bossHp(1e9, dps, false), 1e9, 'never below the normal boss health');
+  const big = bossHorde(10, false), young = bossHorde(10, true);
+  assert.ok(big.count > young.count && big.every < young.every);
+  assert.ok(bossHorde(20, false).count > bossHorde(5, false).count);
+});
+
+test('bites grow more slowly after wave 10', () => {
+  assert.ok(Math.abs(scaleBite('grunt', 10) - 1.2 ** 9) < 1e-9);
+  const r = scaleBite('grunt', 12) / scaleBite('grunt', 11);
+  assert.ok(r > 1 && r < 1.1);
 });
