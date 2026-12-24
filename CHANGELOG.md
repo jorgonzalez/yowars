@@ -4,6 +4,22 @@ Versions are `major.minor.patch`, set in `package.json` (`version`) and shown at
 foot of the help page (`help.html`). Each change adds an entry under `## Unreleased`;
 a release turns it into a numbered, dated section.
 
+## 0.5.0 - 2026-12-24
+
+More graphics:
+
+- Time of day: every two waves the light moves from midday to a golden afternoon,
+  dusk, night and dawn. At dusk and night the road darkens; the squad carries a
+  lantern and a flashlight beam, muzzle flashes, gates, spit and blasts light up
+  their surroundings, and the horde's red eyes glow in the dark.
+- Soldiers lean into sideways moves, new soldiers pop into the formation, and
+  passing a blue gate gives a blue flash.
+- Crates bob gently; weapon crates pulse with an orange glow.
+- The Hulk's steps shake the screen and crack the road; bosses arrive in a cloud of
+  dust.
+- Lane arrows, a zebra crossing and puddles on the road.
+- Banners pop in, and the road keeps moving behind the start and game-over screens.
+
 ## 0.4.1 - 2026-12-24
 
 - From wave 7 on, blue + gates and aid crates give more soldiers: 12% more for each
