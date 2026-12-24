@@ -4,6 +4,11 @@ Versions are `major.minor.patch`, set in `package.json` (`version`) and shown at
 foot of the help page (`help.html`). Each change adds an entry under `## Unreleased`;
 a release turns it into a numbered, dated section.
 
+## 0.9.2 - 2026-12-24
+
+- The pause screen no longer shows a "Three Lanes" button, which threw the paused run
+  away and started a new game. A CSS rule for overlay buttons overrode `hidden`.
+
 ## 0.9.1 - 2026-12-24
 
 - New music: chords, an arpeggio, a melody in every second section and drum fills; a
