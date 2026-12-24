@@ -40,7 +40,8 @@ P or Escape to pause.
 ## Development
 
 - `logic.js`: pure game rules (weapons, enemies, bosses, obstacles, gate maths, wave plans), no DOM.
-- `game.js`: canvas rendering (all art is drawn in code), input, sound and the game loop.
+- `game.js`: canvas rendering (all art is drawn in code), input and the game loop.
+- `sound.js`: sound effects and music, all synthesised with WebAudio (no sound files).
 - `index.html`, `style.css`: the game page, one fixed screen.
 - `help.html`: how to play, linked from the top bar.
 - `CHANGELOG.md`: what changed in each version.
