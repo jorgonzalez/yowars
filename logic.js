@@ -142,6 +142,14 @@ export function obstacleLoss(n, x, ox, ow) {
   return inside === drawn ? n : Math.round(n * inside / drawn);
 }
 
+// Keyboard steering: the squad moves at a steady speed while a key is held, reaching it
+// within about a tenth of a second, and stops the moment no key is held (no slide).
+export const KEY_SPEED = 300;
+export function keyVelocity(v, dir, dt) {
+  if (!dir) return 0;
+  return v + (dir * KEY_SPEED - v) * Math.min(1, dt * 25);
+}
+
 export function rng(seed) {
   let a = seed >>> 0;
   return () => {
