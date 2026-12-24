@@ -4,6 +4,13 @@ Versions are `major.minor.patch`, set in `package.json` (`version`) and shown at
 foot of the help page (`help.html`). Each change adds an entry under `## Unreleased`;
 a release turns it into a numbered, dated section.
 
+## 0.9.0 - 2026-12-24
+
+- Weather that follows the time of day: dust by day, glinting pollen in the afternoon,
+  falling leaves at dusk, rain with splashes and lightning at night, drifting mist at dawn.
+  It fades in and out as the light changes, and never affects the rules.
+- Hits throw small sparks and make zombies jolt; the squad kicks up dust when it runs sideways.
+
 ## 0.8.3 - 2026-12-24
 
 - Three Lanes: shots only reach the horde while the squad stands in the centre lane.
