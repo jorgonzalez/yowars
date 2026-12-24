@@ -420,6 +420,119 @@ import { createSound } from './sound.js';
   })();
   const DUST = Array.from({ length: 22 }, () => ({ x: Math.random() * W, y: Math.random() * H, r: 1 + Math.random() * 2.5, a: 0.05 + Math.random() * 0.12, vx: -6 - Math.random() * 12 }));
 
+  // ---------- weather ----------
+  // Each light phase has its own air: dust by day, pollen in the afternoon, leaves at dusk,
+  // rain and lightning at night, mist at dawn. Amounts ease in and out with the light.
+  // Weather is only drawn; it never touches the rules.
+  const WEATHER_OF = { day: 'dust', gold: 'pollen', dusk: 'leaves', night: 'rain', dawn: 'mist' };
+  const WX = { amt: { dust: 1, pollen: 0, leaves: 0, rain: 0, mist: 0 }, flash: 0, boltT: 4, bolt: null, splash: [] };
+  const RAIN = Array.from({ length: 120 }, () => ({ x: Math.random() * (W + 120), y: Math.random() * H, l: 9 + Math.random() * 12, v: 560 + Math.random() * 260 }));
+  const LEAF_C = ['#c8642a', '#e0952f', '#9a4a22', '#d8b040', '#b5532b'];
+  const LEAVES = Array.from({ length: 24 }, () => ({ x: Math.random() * W, y: Math.random() * H, rot: Math.random() * 6, vr: (Math.random() - 0.5) * 5, sw: Math.random() * 6, s: 4.5 + Math.random() * 3, c: LEAF_C[(Math.random() * LEAF_C.length) | 0] }));
+  const POLLEN = Array.from({ length: 30 }, () => ({ x: Math.random() * W, y: Math.random() * H, ph: Math.random() * 6, r: 1.2 + Math.random() * 1.6 }));
+  const MIST = Array.from({ length: 7 }, (_, i) => ({ x: Math.random() * W, y: (i + 0.5) * H / 7, w: 180 + Math.random() * 160, h: 50 + Math.random() * 40, vx: (i % 2 ? -1 : 1) * (5 + Math.random() * 9) }));
+  const MIST_IMG = (() => {
+    const [c, g] = makeCanvas(64, 64, 1), r = g.createRadialGradient(32, 32, 2, 32, 32, 32);
+    r.addColorStop(0, 'rgba(236,230,246,0.5)'); r.addColorStop(0.6, 'rgba(236,230,246,0.2)'); r.addColorStop(1, 'rgba(236,230,246,0)');
+    g.fillStyle = r; g.fillRect(0, 0, 64, 64);
+    return c;
+  })();
+  function makeBolt() {
+    const pts = [[40 + Math.random() * (W - 80), -10]];
+    while (pts.at(-1)[1] < 170 + Math.random() * 120) { const [x, y] = pts.at(-1); pts.push([x + (Math.random() - 0.5) * 46, y + 14 + Math.random() * 22]); }
+    return pts;
+  }
+  function moveWeather(dt, road) {
+    const want = WEATHER_OF[phaseFor(S.wave).name], k = Math.min(1, dt * 0.45), A = WX.amt;
+    for (const key in A) A[key] += ((key === want ? 1 : 0) - A[key]) * k;
+    for (const d of DUST) d.a0 ??= d.a;
+    for (const d of DUST) d.a = d.a0 * (0.25 + 0.75 * A.dust);
+    if (A.rain > 0.02) {
+      for (const d of RAIN) {
+        d.y += d.v * dt + road; d.x -= d.v * 0.2 * dt;
+        if (d.y > H + 10) {
+          d.y -= H + 40; d.x = Math.random() * (W + 120);
+          if (WX.splash.length < 36 && Math.random() < A.rain) WX.splash.push({ x: Math.random() * W, y: 40 + Math.random() * (H - 40), t: 0 });
+        }
+      }
+      // Lightning: a bright flicker, a bolt over the verges, and thunder a moment later.
+      if (A.rain > 0.7 && (WX.boltT -= dt) <= 0) {
+        WX.boltT = 6 + Math.random() * 8; WX.flash = 1; WX.bolt = makeBolt();
+        sfx('thunder', { at: 0.25 + Math.random() * 0.6 });
+      }
+    }
+    for (const p of WX.splash) { p.t += dt; p.y += road; }
+    WX.splash = WX.splash.filter(p => p.t < 0.32);
+    WX.flash = Math.max(0, WX.flash - dt * 2.2);
+    if (WX.flash === 0) WX.bolt = null;
+    if (A.leaves > 0.02) for (const l of LEAVES) {
+      l.y += road * 0.8 + 26 * dt; l.x += (Math.sin(S.time * 1.6 + l.sw) * 26 - 12) * dt; l.rot += l.vr * dt;
+      if (l.y > H + 10) { l.y = -10; l.x = Math.random() * (W + 40); }
+      if (l.x < -10) l.x += W + 20;
+    }
+    if (A.pollen > 0.02) for (const p of POLLEN) {
+      p.y += road * 0.5 + 5 * dt; p.x += Math.sin(S.time * 0.9 + p.ph) * 9 * dt;
+      if (p.y > H + 5) { p.y = -5; p.x = Math.random() * W; }
+    }
+    if (A.mist > 0.02) for (const m of MIST) {
+      m.x += m.vx * dt; m.y += road * 0.7;
+      if (m.y - m.h > H) m.y = -m.h;
+      if (m.x - m.w / 2 > W) m.x = -m.w / 2; else if (m.x + m.w / 2 < 0) m.x = W + m.w / 2;
+    }
+  }
+  // Under the night layer: leaves (they darken with dusk).
+  function drawWeatherLow() {
+    const A = WX.amt;
+    if (A.leaves > 0.02) {
+      ctx.strokeStyle = 'rgba(40,20,10,0.5)'; ctx.lineWidth = 0.6;
+      for (const l of LEAVES) {
+        ctx.save(); ctx.translate(l.x, l.y); ctx.rotate(l.rot); ctx.scale(1, 0.45 + 0.55 * Math.abs(Math.sin(l.rot * 1.3)));
+        ctx.globalAlpha = 0.9 * A.leaves; ctx.fillStyle = l.c;
+        ctx.beginPath(); ctx.ellipse(0, 0, l.s, l.s * 0.55, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.restore();
+      }
+      ctx.globalAlpha = 1;
+    }
+  }
+  // Over the night layer: rain, splashes, mist, pollen glints and the lightning flash.
+  function drawWeatherHigh() {
+    const A = WX.amt;
+    if (A.mist > 0.02) {
+      ctx.globalAlpha = A.mist;
+      for (const m of MIST) ctx.drawImage(MIST_IMG, m.x - m.w / 2, m.y - m.h / 2, m.w, m.h);
+      ctx.globalAlpha = 1;
+    }
+    if (A.pollen > 0.02) {
+      ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = '#ffe2a0';
+      for (const p of POLLEN) { ctx.globalAlpha = A.pollen * (0.3 + 0.5 * (0.5 + 0.5 * Math.sin(S.time * 3 + p.ph * 4))); disc(ctx, p.x, p.y, p.r); ctx.fill(); }
+      ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
+    }
+    if (A.rain > 0.02) {
+      ctx.strokeStyle = 'rgba(190,210,255,1)'; ctx.lineWidth = 1.1; ctx.globalAlpha = 0.36 * A.rain;
+      ctx.beginPath();
+      for (const d of RAIN) { ctx.moveTo(d.x, d.y); ctx.lineTo(d.x + d.l * 0.2, d.y - d.l); }
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+      for (const p of WX.splash) {
+        const k = p.t / 0.32; ctx.globalAlpha = (1 - k) * 0.45 * A.rain;
+        ctx.strokeStyle = '#cfe0ff'; ctx.beginPath(); ctx.ellipse(p.x, p.y, 1.5 + k * 6, 0.6 + k * 2.2, 0, 0, Math.PI * 2); ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+    }
+    if (WX.flash > 0) {
+      const f = WX.flash * (0.65 + 0.35 * Math.sin(WX.flash * 40));
+      if (WX.bolt && WX.flash > 0.45) {
+        ctx.globalCompositeOperation = 'lighter'; ctx.lineJoin = 'round';
+        for (const [lw, a] of [[6, 0.25], [2, 0.9]]) {
+          ctx.strokeStyle = `rgba(210,225,255,${a})`; ctx.lineWidth = lw; ctx.beginPath();
+          WX.bolt.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.stroke();
+        }
+        ctx.globalCompositeOperation = 'source-over';
+      }
+      ctx.globalAlpha = 0.28 * f; ctx.fillStyle = '#dfe8ff'; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1;
+    }
+  }
+
   // Roadside set pieces ride on the verges; dead trees overhang the road in front of the action.
   const PROP_KINDS = ['car', 'sign', 'sandbags', 'tree', 'tree', 'car'];
   // A dead tree seen from above: limbs that fork twice, reaching mostly over the road.
@@ -640,7 +753,8 @@ import { createSound } from './sound.js';
       if (e.hp <= 0 || b.seen?.has(e)) continue;
       const dx = b.x - e.x, dy = b.y - e.y;
       if (dx * dx + dy * dy > (e.r + 3) ** 2) continue;
-      e.hp -= b.dmg; e.flash = 0.06;
+      e.hp -= b.dmg; e.flash = 0.06; e.kick = 0.08;
+      if (Math.random() < 0.3) S.parts.push({ x: b.x, y: e.y + e.r * 0.4, vx: (Math.random() - 0.5) * 140, vy: 30 + Math.random() * 70, life: 0.16, c: e.boss ? '#ffe9a0' : '#ffd38a', size: 1.6, glow: true });
       if (e.hp > 0) sfx('hit');
       if (e.type === 'boss' && Math.random() < 0.3) puff(b.x, b.y, '#ffe9a0', 2, 80, true);
       if (e.hp <= 0) killEnemy(e);
@@ -742,6 +856,7 @@ import { createSound } from './sound.js';
     const road = 30 * dt;
     S.scroll += road;
     moveScenery(dt, road);
+    moveWeather(dt, road);
   }
 
   // ---------- update ----------
@@ -786,6 +901,11 @@ import { createSound } from './sound.js';
       S.x = clampX(S.x + (S.tx - S.x) * Math.min(1, dt * 14), rad);
     }
     if (dt > 0) S.vx += ((S.x - px) / dt - S.vx) * Math.min(1, dt * 10);
+    // Feet kick up dust when the squad runs sideways.
+    if (Math.abs(S.vx) > 80 && Math.random() < dt * 30) {
+      const side = S.vx > 0 ? -1 : 1, rr2 = rad * (0.4 + Math.random() * 0.6);
+      S.parts.push({ x: S.x + side * rr2, y: SQUAD_Y + 6 + Math.random() * rad * 0.5, vx: side * (20 + Math.random() * 30), vy: -8 - Math.random() * 14, life: 0.45, c: 'rgba(214,196,160,0.55)', size: 5 + Math.random() * 4, soft: true });
+    }
     const shownNow = drawnCount();
     for (let i = S.shown; i < shownNow; i++) S.popT[i] = 0.32;
     S.shown = shownNow;
@@ -809,7 +929,7 @@ import { createSound } from './sound.js';
     S.bullets = S.bullets.filter(b => !b.dead);
 
     for (const e of S.enemies) {
-      e.flash = Math.max(0, e.flash - dt);
+      e.flash = Math.max(0, e.flash - dt); if (e.kick > 0) e.kick -= dt;
       const walk = e.boss ? bossAct(e, dt) : e.walk;
       e.y += road + walk * dt;
       e.ph += dt * (e.boss ? 3 + e.walk * 0.15 : 4 + e.walk * 0.14);
@@ -892,6 +1012,7 @@ import { createSound } from './sound.js';
     S.rings = S.rings.filter(r => r.life > 0);
     moveScenery(dt, road);
     moveScenery(dt, 0);
+    moveWeather(dt, road);
     S.hurt = Math.max(0, S.hurt - dt * 1.3);
 
     for (const p of S.parts) { p.x += p.vx * dt; p.y += p.vy * dt + road; p.vx *= 0.92; p.vy *= 0.92; p.life -= dt; if (p.vr) p.rot += p.vr * dt; }
@@ -941,7 +1062,7 @@ import { createSound } from './sound.js';
     if (L.tint[3] > 0.005) { ctx.fillStyle = `rgba(${L.tint.slice(0, 3).map(Math.round)},${L.tint[3]})`; ctx.fillRect(0, 0, W, H); }
     if (L.dark < 0.02) return;
     LG.globalCompositeOperation = 'source-over'; LG.clearRect(0, 0, W, H);
-    LG.fillStyle = `rgba(${L.darkC.map(Math.round)},${L.dark})`; LG.fillRect(0, 0, W, H);
+    LG.fillStyle = `rgba(${L.darkC.map(Math.round)},${L.dark * (1 - 0.75 * WX.flash)})`; LG.fillRect(0, 0, W, H);
     LG.globalCompositeOperation = 'destination-out';
     const light = (x, y, r, a = 1) => {
       const g = LG.createRadialGradient(x, y, 0, x, y, r);
@@ -1165,7 +1286,9 @@ import { createSound } from './sound.js';
   function drawEnemy(e) {
     if (e.type === 'boss') return drawBoss(e);
     shadow(e.x, e.y + e.r * 0.95, e.r * 0.85, e.r * 0.3);
-    ctx.save(); ctx.translate(e.x, e.y - 2); ctx.rotate(Math.sin(e.ph * 0.5) * (e.type === 'runner' ? 0.12 : 0.07));
+    const kick = e.kick > 0 ? e.kick / 0.08 : 0;
+    ctx.save(); ctx.translate(e.x, e.y - 2 - kick * 2.2); ctx.rotate(Math.sin(e.ph * 0.5) * (e.type === 'runner' ? 0.12 : 0.07));
+    if (kick) ctx.scale(1 + kick * 0.08, 1 - kick * 0.08);
     blit(zSprite(e.type, Math.floor(e.ph) % 4, e.flash > 0 ? 1 : 0, e.pv), 0, 0, e.r / 11);
     ctx.restore();
     if (e.type === 'brute' && e.hp < e.maxHp) {
@@ -1297,7 +1420,8 @@ import { createSound } from './sound.js';
         if (p.plank) { ctx.strokeStyle = OUT; ctx.lineWidth = 0.8; ctx.fillRect(-5, -1.5, 10, 3); ctx.strokeRect(-5, -1.5, 10, 3); }
         else ctx.fillRect(-0.8, -1.6, 1.6, 3.2);
         ctx.restore();
-      } else ctx.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size);
+      } else if (p.soft) { ctx.globalAlpha = Math.min(1, p.life * 2); disc(ctx, p.x, p.y, p.size * (1.4 - p.life)); ctx.fill(); }
+      else ctx.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size);
     }
     ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
   }
@@ -1325,8 +1449,10 @@ import { createSound } from './sound.js';
     }
     ctx.globalAlpha = 1;
     S.props.forEach(p => drawProp(p, true));
+    drawWeatherLow();
     for (const d of DUST) { ctx.fillStyle = `rgba(255,236,205,${d.a})`; disc(ctx, d.x, d.y, d.r); ctx.fill(); }
     drawLight();
+    drawWeatherHigh();
     if (lanes()) {
       drawLaneLabels();
       if (S.breachT > 0) { ctx.globalAlpha = S.breachT; ctx.fillStyle = '#ff3340'; ctx.fillRect(LANES.horde[0], H - 8, LANES.horde[1] - LANES.horde[0], 8); ctx.globalAlpha = 1; }
@@ -1455,7 +1581,7 @@ import { createSound } from './sound.js';
   }
 
   // Read-only handle for the headless balance bots in .tmp/smoke.mjs.
-  globalThis.yowarsDebug = { get state() { return S; } };
+  globalThis.yowarsDebug = { get state() { return S; }, get weather() { return WX; } };
 
   // Keep a run going across a republish: restore wave, squad, weapon and score into a paused game.
   hot?.snapshot?.(() => S && (S.mode === 'play' || S.mode === 'paused') ? { wave: S.wave, n: S.n, wi: S.wi, boost: S.boost, score: S.score, kind: S.kind } : {});
