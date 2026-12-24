@@ -4,6 +4,11 @@ Versions are `major.minor.patch`, set in `package.json` (`version`) and shown at
 foot of the help page (`help.html`). Each change adds an entry under `## Unreleased`;
 a release turns it into a numbered, dated section.
 
+## 0.9.4 - 2026-12-24
+
+- The bosses of waves 3 and 5 walk 1.3× faster, the pace bosses have at wave 6, so they
+  come down the road instead of lingering.
+
 ## 0.9.3 - 2026-12-24
 
 - Bosses start walking faster from wave 6 instead of wave 11 (×1.3 at wave 6, +0.3 a
