@@ -4,6 +4,23 @@ Versions are `major.minor.patch`, set in `package.json` (`version`) and shown at
 foot of the help page (`help.html`). Each change adds an entry under `## Unreleased`;
 a release turns it into a numbered, dated section.
 
+## 0.7.0 - 2026-12-24
+
+Better sounds, all synthesised in the browser (new `sound.js`, no sound files):
+
+- Every weapon has its own shot: pistol crack, rifle snap, shotgun boom, minigun
+  rattle and laser zap. There was no gunfire sound before.
+- Hits, kills and bites sound wet and heavy, and the horde groans now and then.
+- Gates chime when good and buzz when bad, red gates tick as they are shot and flip
+  with a rising note; crates knock and splinter, aid chimes and upgrades power up;
+  saws grind, spikes and pits crush, a dodge whooshes.
+- Each boss roars on arrival in its own pitch; the Hulk stomps, the Spitter spits,
+  the Broodmother spawns with a squelch, the Charger growls before charging, and a
+  boss going down explodes into a fanfare. Waves start with a horn; game over plays
+  a falling tune.
+- Quiet drum-and-bass music during play, faster with a lead in boss fights.
+- The sound button cycles: Sound on, No music, Sound off.
+
 ## 0.6.0 - 2026-12-24
 
 - Bosses put up a fight: a boss gets at least enough health to last about 9 seconds

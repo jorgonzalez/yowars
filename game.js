@@ -3,6 +3,7 @@ import {
   scaleHp, scaleBite, bossFor, spitHp, gateNeed, START_SQUAD, applyGate, improveGate, gateLabel,
   isGood, volley, wavePlan, slot, squadRadius, obstacleLoss, rng, isBossWave, keyVelocity, squadDps, bossHp, bossHorde,
 } from './logic.js';
+import { createSound } from './sound.js';
 
 {
   const $ = id => document.getElementById(id);
@@ -18,8 +19,9 @@ import {
   };
 
   let best = +store.get('yowars.best') || 0;
-  let muted = store.get('yowars.muted') === '1';
-  let S, scale = 1, last = 0, dragging = false, ac = null;
+  // Sound level: all (effects and music), fx (effects only) or off. The old muted key stays.
+  const snd = createSound(store.get('yowars.muted') === '1' ? 'off' : store.get('yowars.music') === '0' ? 'fx' : 'all');
+  let S, scale = 1, last = 0, dragging = false;
   const keys = {};
   const seed = (Math.random() * 1e6) | 0;
 
@@ -53,22 +55,8 @@ import {
   const clampX = (x, r) => Math.max(ROAD_L + r, Math.min(ROAD_R - r, x));
 
   // ---------- sound ----------
-  function sfx(f, d = 0.12, type = 'square', v = 0.06, slide = 0) {
-    if (muted || !ac) return;
-    try {
-      const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime;
-      o.type = type;
-      o.frequency.setValueAtTime(f, t);
-      if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(30, f * slide), t + d);
-      g.gain.setValueAtTime(v, t);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + d);
-      o.connect(g).connect(ac.destination);
-      o.start(t); o.stop(t + d);
-    } catch { /* audio refused */ }
-  }
-  function unlockAudio() {
-    try { ac ||= new AudioContext(); ac.resume?.(); } catch { ac = null; }
-  }
+  const sfx = (name, opts) => snd.play(name, opts);
+  const unlockAudio = () => snd.unlock();
 
   // ---------- painting helpers ----------
   const rr = (g, x, y, w, h, r) => { g.beginPath(); g.roundRect(x, y, w, h, r); };
@@ -453,7 +441,7 @@ import {
       S.banner = { text: b.name, sub: b.mini ? 'mini boss' : 'boss', t: 2.4 };
       for (let i = 0; i < 26; i++) puff(ev.x + (Math.random() - 0.5) * b.r * 3, 8 + Math.random() * 20, '#d8b072', 2, 70);
       S.shake = Math.min(0.4, S.shake + 0.25);
-      sfx(b.mini ? 140 : 80, 0.7, 'sawtooth', 0.12, 0.5);
+      sfx('roar', { mini: b.mini, id: b.id });
     } else if (ev.kind === 'gate') {
       S.gates.push({ y: -GATE_H, used: false, left: { ...ev.left, hits: 0, flash: 0 }, right: { ...ev.right, hits: 0, flash: 0 } });
     } else if (ev.kind === 'crate') {
@@ -468,6 +456,7 @@ import {
     S.plan = wavePlan(S.wave, seed);
     S.pi = 0; S.t = 0; S.clearT = 0;
     S.banner = { text: `Wave ${S.wave}`, t: 1.6 };
+    sfx('wave');
     if (S.wave > 1 && phaseFor(S.wave) !== phaseFor(S.wave - 1)) S.banner.sub = phaseFor(S.wave).say;
   }
 
@@ -509,7 +498,7 @@ import {
     S.shake = Math.min(0.45, S.shake + 0.12 + Math.min(0.2, loss / 40));
     puff(S.x, SQUAD_Y, color, 10 + Math.min(20, loss), 120);
     float(S.x, SQUAD_Y - radius() - 18, `-${loss}`, '#ff6b74');
-    sfx(120, 0.18, 'sawtooth', 0.07, 0.6);
+    sfx('bite', { big: loss > 10 });
   }
 
   // ---------- combat ----------
@@ -534,6 +523,7 @@ import {
       }
     }
     S.muzzle = 0.05;
+    sfx(w.id);
   }
 
   function killEnemy(e) {
@@ -546,12 +536,12 @@ import {
       S.slow = 0.9;
       S.banner = { text: `${e.boss.name} down`, t: 1.8 };
       S.shake = 0.6;
-      sfx(220, 0.6, 'triangle', 0.12, 3);
+      sfx('bossDown');
     } else {
       puff(e.x, e.y, '#b9a7d9', 10, 110);
       splat(e.x, e.y + 4, e.r * 0.9);
       S.corpses.push({ type: e.type, pv: e.pv, x: e.x, y: e.y, r: e.r, dir: Math.random() < 0.5 ? -1 : 1, t: 0 });
-      sfx(160 + Math.random() * 60, 0.06, 'square', 0.025, 0.5);
+      sfx('kill');
     }
   }
 
@@ -575,7 +565,8 @@ import {
       S.n = applyGate(S.n, '+', c.amount);
       float(c.x, c.y, `+${c.amount} aid`, '#ffffff');
     }
-    sfx(520, 0.25, 'triangle', 0.09, 2);
+    sfx('crateBreak');
+    sfx(c.reward === 'aid' ? 'aid' : 'upgrade');
   }
 
   // Returns true when the bullet is used up. Obstacles do not stop bullets.
@@ -590,16 +581,18 @@ import {
       if (g.used || b.y < g.y - GATE_H / 2 || b.y > g.y + GATE_H / 2) continue;
       const h = b.x < MID ? g.left : g.right;
       h.flash = 0.06;
+      if (!isGood(h)) sfx('gateTick');
       if (!isGood(h) && ++h.hits >= gateNeed(S.wave, h)) {
         h.hits = 0;
         Object.assign(h, improveGate(h));
+        sfx('gateFlip');
         puff(b.x, g.y, isGood(h) ? '#9cc9ff' : '#ffc9cd', 8, 80, true);
       }
       return true;
     }
     for (const c of S.crates) {
       if (c.dead || Math.abs(b.x - c.x) > 20 || Math.abs(b.y - c.y) > 20) continue;
-      c.hp -= b.dmg; c.flash = 0.06;
+      c.hp -= b.dmg; c.flash = 0.06; sfx('knock');
       if (c.hp <= 0) breakCrate(c);
       return true;
     }
@@ -608,6 +601,7 @@ import {
       const dx = b.x - e.x, dy = b.y - e.y;
       if (dx * dx + dy * dy > (e.r + 3) ** 2) continue;
       e.hp -= b.dmg; e.flash = 0.06;
+      if (e.hp > 0) sfx('hit');
       if (e.type === 'boss' && Math.random() < 0.3) puff(b.x, b.y, '#ffe9a0', 2, 80, true);
       if (e.hp <= 0) killEnemy(e);
       if (b.pierce > 0) { b.pierce--; (b.seen ||= new Set()).add(e); return false; }
@@ -626,13 +620,13 @@ import {
         S.shake = Math.min(0.35, S.shake + (b.mini ? 0.06 : 0.12));
         crack(e.x + (Math.random() - 0.5) * e.r, e.y + e.r * 0.85, e.r * 0.8);
         puff(e.x, e.y + e.r * 0.85, '#cbb48a', 6, 70);
-        sfx(55, 0.15, 'sine', 0.08, 0.7);
+        sfx('stomp');
       }
     }
     if (b.ability === 'charge') {
       if (e.wind > 0) {
         e.wind -= dt;
-        if (e.wind <= 0) { e.charging = 0.7; sfx(70, 0.4, 'sawtooth', 0.1, 0.6); }
+        if (e.wind <= 0) { e.charging = 0.7; sfx('charge'); }
         return 0;
       }
       if (e.charging > 0) { e.charging = Math.max(0, e.charging - dt); return e.walk * 16; }
@@ -644,14 +638,14 @@ import {
     if (b.ability === 'spawn') {
       for (let i = 0; i < b.brood; i++) addEnemy('grunt', e.x + (i % 2 ? 1 : -1) * e.r * (0.8 + Math.random() * 0.4), e.y + e.r * 0.3);
       puff(e.x, e.y, '#ffcf5a', 10, 90, true);
-      sfx(300, 0.2, 'square', 0.05, 0.5);
+      sfx('spawn');
     } else if (b.ability === 'spit') {
       const sy = e.y + e.r * 0.65, dy = SQUAD_Y - sy, T = Math.max(0.7, dy / 210);
       S.spits.push({ x: e.x, y: sy, vx: (S.x - e.x) / T, vy: dy / T, hp: spitHp(S.wave), r: 7 + (b.mini ? 0 : 2), dead: false });
-      sfx(420, 0.25, 'sawtooth', 0.06, 0.4);
+      sfx('spit');
     } else if (b.ability === 'charge') {
       e.wind = 0.9; e.tx = S.x;
-      sfx(90, 0.9, 'square', 0.05, 1.6);
+      sfx('windup');
     }
     return e.walk;
   }
@@ -678,6 +672,9 @@ import {
   function update(dt) {
     S.time += dt; S.t += dt;
     while (S.pi < S.plan.length && S.plan[S.pi].t <= S.t) spawn(S.plan[S.pi++]);
+
+    // Now and then someone in the horde groans.
+    if (S.enemies.length && (S.groanT = (S.groanT ?? 2) - dt) <= 0) { S.groanT = 1.5 + Math.random() * 3.5; sfx('groan'); }
 
     // Hordes of small attackers keep coming while a boss is alive.
     const bossOn = S.enemies.find(e => e.boss);
@@ -767,8 +764,8 @@ import {
         S.n = applyGate(S.n, h.op, h.v);
         const diff = S.n - before;
         float(S.x, SQUAD_Y - rad - 18, (diff >= 0 ? '+' : '') + diff, isGood(h) ? '#9cc9ff' : '#ff6b74');
-        if (isGood(h)) { sfx(660, 0.2, 'triangle', 0.08, 1.5); S.rings.push({ x: S.x, y: SQUAD_Y, r: rad, life: 0.45, max: rad + 46, c: '#9cc9ff' }); }
-        else sfx(200, 0.25, 'square', 0.06, 0.5);
+        if (isGood(h)) { sfx('gateGood'); S.rings.push({ x: S.x, y: SQUAD_Y, r: rad, life: 0.45, max: rad + 46, c: '#9cc9ff' }); }
+        else sfx('gateBad');
       }
     }
     S.gates = S.gates.filter(g => g.y < H + 40);
@@ -779,8 +776,8 @@ import {
       if (!o.used && o.y >= SQUAD_Y) {
         o.used = true;
         const loss = obstacleLoss(S.n, S.x, o.x, o.w);
-        if (loss) loseSoldiers(loss, o.type === 'saw' ? '#ffe9a0' : '#ff4d5a');
-        else sfx(880, 0.08, 'triangle', 0.04, 1.2);
+        if (loss) { sfx(o.type === 'saw' ? 'saw' : 'crush'); loseSoldiers(loss, o.type === 'saw' ? '#ffe9a0' : '#ff4d5a'); }
+        else sfx('whoosh');
       }
     }
     S.obstacles = S.obstacles.filter(o => o.y < H + o.h);
@@ -1245,7 +1242,7 @@ import {
   function gameOver() {
     S.mode = 'over';
     if (S.score > best) { best = S.score; store.set('yowars.best', best); }
-    sfx(160, 0.8, 'sawtooth', 0.1, 0.3);
+    sfx('over');
     showOverlay('over');
   }
 
@@ -1267,8 +1264,15 @@ import {
   $('ovBtn').addEventListener('click', play);
   $('pauseBtn').addEventListener('click', () => S.mode === 'play' ? pause() : S.mode === 'paused' && play());
   const soundBtn = $('soundBtn');
-  const paintSound = () => { soundBtn.textContent = muted ? 'Sound off' : 'Sound on'; soundBtn.setAttribute('aria-pressed', String(!muted)); };
-  soundBtn.addEventListener('click', () => { muted = !muted; store.set('yowars.muted', muted ? '1' : '0'); unlockAudio(); paintSound(); });
+  const LEVELS = { all: ['Sound on', 'true'], fx: ['No music', 'mixed'], off: ['Sound off', 'false'] };
+  const paintSound = () => { const [t, p] = LEVELS[snd.level]; soundBtn.textContent = t; soundBtn.setAttribute('aria-pressed', p); };
+  soundBtn.addEventListener('click', () => {
+    const l = { all: 'fx', fx: 'off', off: 'all' }[snd.level];
+    snd.setLevel(l);
+    store.set('yowars.muted', l === 'off' ? '1' : '0');
+    store.set('yowars.music', l === 'all' ? '1' : '0');
+    unlockAudio(); paintSound();
+  });
   paintSound();
 
   // Fit the 4:7 playfield into whatever space the window leaves under the top bar.
@@ -1294,6 +1298,7 @@ import {
     else if (S.mode === 'title' || S.mode === 'over') idle(dt);
     draw();
     hud();
+    snd.music(S.mode, S.enemies.some(e => e.boss) ? 1 : 0);
     requestAnimationFrame(loop);
   }
 
