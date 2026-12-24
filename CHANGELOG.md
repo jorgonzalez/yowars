@@ -4,6 +4,17 @@ Versions are `major.minor.patch`, set in `package.json` (`version`) and shown at
 foot of the help page (`help.html`). Each change adds an entry under `## Unreleased`;
 a release turns it into a numbered, dated section.
 
+## 0.7.1 - 2026-12-24
+
+- Weapons come in at a steadier pace: at most one weapon crate a wave, and each weapon
+  is out from a set wave (rifle 1, shotgun 2, minigun 4, laser 6). Before that, a
+  weapon crate gives +15% damage. The Minigun and Laser could come by waves 3–4,
+  sometimes in the same wave.
+- Bosses give you time: a boss waits until the last gate, obstacle and crate have
+  passed, so the road has stopped when it comes, then stands roaring for a moment
+  before it advances. Young bosses walk slower, the wave 3 one comes without a horde
+  and is a little less tough.
+
 ## 0.7.0 - 2026-12-24
 
 Better sounds, all synthesised in the browser (new `sound.js`, no sound files):

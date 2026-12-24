@@ -50,13 +50,13 @@ export function bossFor(wave) {
   const mini = wave % 5 !== 0;
   const i = mini ? Math.floor(wave / 5) : wave / 5 - 1;
   const b = BOSSES[i % BOSSES.length], lap = Math.floor(i / BOSSES.length);
-  const k = mini ? 0.35 : 1 + lap * 0.6;
+  const k = mini ? 0.3 : 1 + lap * 0.6;
   return {
     ...b, mini, lap,
     name: mini ? `Young ${b.name.toLowerCase()}` : lap ? `${b.name} ${'I'.repeat(lap + 1)}` : b.name,
     r: mini ? Math.round(b.r * 0.6) : Math.min(b.r + lap * 8, 64),
     hp: Math.round(b.hp * k * 1.45 ** (wave - 1)),
-    walk: b.walk * (mini ? 1.6 : 1),
+    walk: b.walk * (mini ? 1.15 : 1),
     bite: mini ? Math.ceil(scaleBite('brute', wave) * 3) : Infinity,
     score: Math.round(600 * (mini ? 0.4 : 1 + lap)),
     every: b.every ? b.every * (mini ? 1.4 : 1) / (1 + lap * 0.25) : 0,
@@ -77,6 +77,7 @@ export function bossHp(base, dps, mini) {
 
 // While a boss is alive, hordes of small attackers keep coming and soak up fire.
 export function bossHorde(wave, mini) {
+  if (mini && wave < 6) return null;   // the first young boss (wave 3) comes alone
   return { every: mini ? 3.6 : 2.8, count: (mini ? 1 : 3) + Math.floor(wave / 3), runners: wave >= 4 };
 }
 
@@ -188,6 +189,12 @@ function pickGate(r, wave, good) {
 }
 
 // The timeline of one wave: enemy groups, gate pairs, crates, and a closing boss or brute group.
+// The wave from which each weapon can come out of a crate (pistol, rifle, shotgun,
+// minigun, laser). Before that, a weapon crate gives a damage upgrade instead.
+export const WEAPON_WAVE = [1, 1, 2, 4, 6];
+export const weaponCap = wave => WEAPON_WAVE.reduce((c, w, i) => (w <= wave ? i : c), 0);
+export const crateGives = (wi, wave) => (wi < Math.min(weaponCap(wave), WEAPONS.length - 1) ? 'next' : 'boost');
+
 export function wavePlan(wave, seed) {
   const r = rng(seed * 31 + wave * 7919);
   const ev = [];
@@ -217,8 +224,10 @@ export function wavePlan(wave, seed) {
       : ROAD_L + w / 2 + (type === 'saw' ? o.sweep : 0) + r() * (ROAD_R - ROAD_L - w - (type === 'saw' ? 2 * o.sweep : 0));
     ev.push({ t, kind: 'obstacle', type, x, w });
   }
+  let weaponCrate = false;   // at most one weapon crate a wave
   for (let t = 8; t < len; t += 8 + r() * 4) {
-    const reward = r() < 0.45 ? 'weapon' : 'aid';
+    const reward = !weaponCrate && r() < 0.45 ? 'weapon' : 'aid';
+    if (reward === 'weapon') weaponCrate = true;
     const hp = Math.round((reward === 'weapon' ? 14 : 8) * 1.3 ** (wave - 1));
     ev.push({ t, kind: 'crate', reward, hp, amount: Math.round((3 + wave * 2) * gainScale(wave)), x: ROAD_L + 40 + r() * (span - 20) });
   }
