@@ -258,6 +258,10 @@ export const armoryTime = (wi, boost) =>
 // Seconds between two +1 recruits; they come a little faster each wave.
 export const recruitEvery = wave => Math.max(0.3, 0.75 - 0.03 * (wave - 1));
 export const RECRUIT_WALK = 40;
+// Only a squad standing in the centre lane can hurt the horde. Its shots from a side lane
+// stop at the centre lane's divider and pass zombies by, so leaving lets the horde through.
+export const shotsReachHorde = squadX => laneOf(squadX) === 'horde';
+export const inHordeLane = x => x > LANES.horde[0] && x < LANES.horde[1];
 
 // A crowded centre lane: more and bigger groups than Classic, obstacles in the lane only,
 // and on boss waves the boss arrives halfway through, in the middle of the horde.
