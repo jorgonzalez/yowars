@@ -588,7 +588,7 @@ import { createSound } from './sound.js';
       S.banner = { text: b.name, sub: b.mini ? 'mini boss' : 'boss', t: 2.4 };
       for (let i = 0; i < 26; i++) puff(ev.x + (Math.random() - 0.5) * b.r * 3, 8 + Math.random() * 20, '#d8b072', 2, 70);
       S.shake = Math.min(0.4, S.shake + 0.25);
-      sfx('roar', { mini: b.mini, id: b.id });
+      sfx('roar', { mini: b.mini, id: b.id, x: ev.x });
     } else if (ev.kind === 'gate') {
       S.gates.push({ y: -GATE_H, used: false, left: { ...ev.left, hits: 0, flash: 0 }, right: { ...ev.right, hits: 0, flash: 0 } });
     } else if (ev.kind === 'crate') {
@@ -683,12 +683,12 @@ import { createSound } from './sound.js';
       S.slow = 0.9;
       S.banner = { text: `${e.boss.name} down`, t: 1.8 };
       S.shake = 0.6;
-      sfx('bossDown');
+      sfx('bossDown', { x: e.x });
     } else {
       puff(e.x, e.y, '#b9a7d9', 10, 110);
       splat(e.x, e.y + 4, e.r * 0.9);
       S.corpses.push({ type: e.type, pv: e.pv, x: e.x, y: e.y, r: e.r, dir: Math.random() < 0.5 ? -1 : 1, t: 0 });
-      sfx('kill');
+      sfx('kill', { x: e.x });
     }
   }
 
@@ -717,7 +717,7 @@ import { createSound } from './sound.js';
       S.n = applyGate(S.n, '+', c.amount);
       float(c.x, c.y, `+${c.amount} aid`, '#ffffff');
     }
-    sfx('crateBreak');
+    sfx('crateBreak', { x: c.x });
     sfx(c.reward === 'aid' ? 'aid' : 'upgrade');
   }
 
@@ -733,18 +733,18 @@ import { createSound } from './sound.js';
       if (g.used || b.y < g.y - GATE_H / 2 || b.y > g.y + GATE_H / 2) continue;
       const h = b.x < MID ? g.left : g.right;
       h.flash = 0.06;
-      if (!isGood(h)) sfx('gateTick');
+      if (!isGood(h)) sfx('gateTick', { x: b.x });
       if (!isGood(h) && ++h.hits >= gateNeed(S.wave, h)) {
         h.hits = 0;
         Object.assign(h, improveGate(h));
-        sfx('gateFlip');
+        sfx('gateFlip', { x: b.x });
         puff(b.x, g.y, isGood(h) ? '#9cc9ff' : '#ffc9cd', 8, 80, true);
       }
       return true;
     }
     for (const c of S.crates) {
       if (c.dead || Math.abs(b.x - c.x) > 20 || Math.abs(b.y - c.y) > 20) continue;
-      c.hp -= b.dmg; c.flash = 0.06; sfx('knock');
+      c.hp -= b.dmg; c.flash = 0.06; sfx('knock', { x: c.x });
       if (c.hp <= 0) breakCrate(c);
       return true;
     }
@@ -755,7 +755,7 @@ import { createSound } from './sound.js';
       if (dx * dx + dy * dy > (e.r + 3) ** 2) continue;
       e.hp -= b.dmg; e.flash = 0.06; e.kick = 0.08;
       if (Math.random() < 0.3) S.parts.push({ x: b.x, y: e.y + e.r * 0.4, vx: (Math.random() - 0.5) * 140, vy: 30 + Math.random() * 70, life: 0.16, c: e.boss ? '#ffe9a0' : '#ffd38a', size: 1.6, glow: true });
-      if (e.hp > 0) sfx('hit');
+      if (e.hp > 0) sfx('hit', { x: e.x });
       if (e.type === 'boss' && Math.random() < 0.3) puff(b.x, b.y, '#ffe9a0', 2, 80, true);
       if (e.hp <= 0) killEnemy(e);
       if (b.pierce > 0) { b.pierce--; (b.seen ||= new Set()).add(e); return false; }
@@ -780,13 +780,13 @@ import { createSound } from './sound.js';
         S.shake = Math.min(0.35, S.shake + (b.mini ? 0.06 : 0.12));
         crack(e.x + (Math.random() - 0.5) * e.r, e.y + e.r * 0.85, e.r * 0.8);
         puff(e.x, e.y + e.r * 0.85, '#cbb48a', 6, 70);
-        sfx('stomp');
+        sfx('stomp', { x: e.x });
       }
     }
     if (b.ability === 'charge') {
       if (e.wind > 0) {
         e.wind -= dt;
-        if (e.wind <= 0) { e.charging = 0.7; sfx('charge'); }
+        if (e.wind <= 0) { e.charging = 0.7; sfx('charge', { x: e.x }); }
         return 0;
       }
       if (e.charging > 0) { e.charging = Math.max(0, e.charging - dt); return e.walk * 16; }
@@ -798,14 +798,14 @@ import { createSound } from './sound.js';
     if (b.ability === 'spawn') {
       for (let i = 0; i < b.brood; i++) addEnemy('grunt', e.x + (i % 2 ? 1 : -1) * e.r * (0.8 + Math.random() * 0.4), e.y + e.r * 0.3);
       puff(e.x, e.y, '#ffcf5a', 10, 90, true);
-      sfx('spawn');
+      sfx('spawn', { x: e.x });
     } else if (b.ability === 'spit') {
       const sy = e.y + e.r * 0.65, dy = SQUAD_Y - sy, T = Math.max(0.7, dy / 210);
       S.spits.push({ x: e.x, y: sy, vx: (S.x - e.x) / T, vy: dy / T, hp: spitHp(S.wave), r: 7 + (b.mini ? 0 : 2), dead: false });
-      sfx('spit');
+      sfx('spit', { x: e.x });
     } else if (b.ability === 'charge') {
       e.wind = 0.9; e.tx = S.x;
-      sfx('windup');
+      sfx('windup', { x: e.x });
     }
     return e.walk;
   }
@@ -821,7 +821,7 @@ import { createSound } from './sound.js';
       c.y += road + RECRUIT_WALK * dt; c.ph += dt * 8;
       if (!c.got && Math.abs(c.y - SQUAD_Y) < rad * 0.75 + 8 && Math.abs(c.x - S.x) < rad + 6) {
         c.got = true; S.n = applyGate(S.n, '+', 1);
-        float(c.x, c.y - 16, '+1', '#9cc9ff'); sfx('recruit');
+        float(c.x, c.y - 16, '+1', '#9cc9ff'); sfx('recruit', { x: c.x });
       }
     }
     S.recruits = S.recruits.filter(c => !c.got && c.y < H + 30);
@@ -871,7 +871,7 @@ import { createSound } from './sound.js';
     }
 
     // Now and then someone in the horde groans.
-    if (S.enemies.length && (S.groanT = (S.groanT ?? 2) - dt) <= 0) { S.groanT = 1.5 + Math.random() * 3.5; sfx('groan'); }
+    if (S.enemies.length && (S.groanT = (S.groanT ?? 2) - dt) <= 0) { S.groanT = 1.5 + Math.random() * 3.5; sfx('groan', { x: S.enemies[0].x }); }
 
     // Hordes of small attackers keep coming while a boss is alive.
     const bossOn = S.enemies.find(e => e.boss);
@@ -1577,6 +1577,9 @@ import { createSound } from './sound.js';
     draw();
     hud();
     snd.music(S.mode, S.enemies.some(e => e.boss) ? 1 : 0);
+    // Rain and wind follow the weather; they fall silent while paused.
+    const live = S.mode === 'play' || S.mode === 'title';
+    snd.ambience(live ? WX.amt.rain : 0, live ? WX.amt.leaves + WX.amt.mist * 0.5 : 0);
     requestAnimationFrame(loop);
   }
 
