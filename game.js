@@ -1,7 +1,7 @@
 import {
   W, H, ROAD_L, ROAD_R, SQUAD_Y, ROAD_SPEED, WEAPONS, ENEMIES, OBSTACLES, MAX_DRAWN,
   scaleHp, scaleBite, bossFor, spitHp, gateNeed, START_SQUAD, applyGate, improveGate, gateLabel,
-  isGood, volley, wavePlan, slot, squadRadius, obstacleLoss, rng,
+  isGood, volley, wavePlan, slot, squadRadius, obstacleLoss, rng, isBossWave,
 } from './logic.js';
 
 {
@@ -27,7 +27,8 @@ import {
     return {
       wave: saved.wave || 1, n: saved.n || START_SQUAD, wi: saved.wi || 0, boost: saved.boost || 0, score: saved.score || 0,
       x: MID, tx: MID, enemies: [], bullets: [], gates: [], crates: [], obstacles: [], spits: [],
-      parts: [], floats: [], decals: [], plan: [], pi: 0, t: 0, fireT: 0, scroll: 0, roadV: ROAD_SPEED,
+      parts: [], floats: [], decals: [], corpses: [], fallen: [], props: [], rings: [], propNext: 0,
+      hurt: 0, slow: 0, plan: [], pi: 0, t: 0, fireT: 0, scroll: 0, roadV: ROAD_SPEED,
       mode: 'title', banner: null, clearT: 0, shake: 0, time: 0, muzzle: 0,
     };
   }
@@ -82,10 +83,19 @@ import {
   }
 
   // ---------- sprites ----------
-  // Soldiers are seen from behind: helmet, backpack, rifle pointing up the road.
-  function paintSoldier(g, step, lead) {
-    const b = step ? 1.3 : -1.3;
-    const suit = lead ? '#e8662c' : '#3b74d1', dark = lead ? '#a9441a' : '#244a8c', helm = lead ? '#7a2e10' : '#2b5aa8';
+  // Soldiers are seen from behind: helmet, backpack, the squad's weapon pointing up the road.
+  const SKINS = ['#f1c7a0', '#d9a47a', '#b07a52', '#7a5236'];
+  const HELMS = ['#2b5aa8', '#34629e', '#234d94'];
+  const GUNS = {
+    pistol:  { len: 7,  w: 2.4, c: '#262a31' },
+    rifle:   { len: 11, w: 2.6, c: '#262a31' },
+    shotgun: { len: 10, w: 3.4, c: '#3a2a22', stock: '#8a5a32' },
+    minigun: { len: 12, w: 4.6, c: '#1f2228', barrels: true },
+    laser:   { len: 12, w: 3.4, c: '#2b3e52', glow: '#7ee8ff' },
+  };
+  function paintSoldier(g, step, lead, v, gun) {
+    const b = step ? 1.3 : -1.3, G = GUNS[gun];
+    const suit = lead ? '#e8662c' : '#3b74d1', dark = lead ? '#a9441a' : '#244a8c', helm = lead ? '#7a2e10' : HELMS[v % 3];
     g.fillStyle = '#1b2b4d'; rr(g, -4.6, 3 + b * 0.5, 3.8, 7, 1.4); fs(g); rr(g, 0.8, 3 - b * 0.5, 3.8, 7, 1.4); fs(g);
     g.fillStyle = '#2a2320'; rr(g, -4.9, 8.6 + b * 0.5, 4.4, 2.6, 1); fs(g); rr(g, 0.5, 8.6 - b * 0.5, 4.4, 2.6, 1); fs(g);
     g.fillStyle = suit; rr(g, -6.2, -5.5, 12.4, 10, 3.2); fs(g);
@@ -93,22 +103,44 @@ import {
     g.fillStyle = 'rgba(255,255,255,0.22)'; g.fillRect(-3.4, -3.4, 6.8, 1.3);
     g.fillStyle = '#c9b48a'; rr(g, -3, 1.4, 6, 1.6, 0.6); g.fill();
     g.fillStyle = suit; rr(g, -8, -5, 3, 6, 1.4); fs(g); rr(g, 4.6, -8.5, 3, 7, 1.4); fs(g);
-    g.fillStyle = '#262a31'; rr(g, 5, -17, 2.6, 11, 0.8); fs(g);
-    g.fillStyle = '#4a505b'; g.fillRect(5.4, -12, 1.8, 2.4);
-    g.fillStyle = '#e9b98f'; g.fillRect(-1.6, -6.4, 3.2, 1.6);
+    g.fillStyle = G.c; rr(g, 6.3 - G.w / 2, -6 - G.len, G.w, G.len, 0.8); fs(g);
+    if (G.stock) { g.fillStyle = G.stock; g.fillRect(5, -9.5, 2.6, 3); }
+    if (G.barrels) {
+      g.strokeStyle = '#6a707b'; g.lineWidth = 0.6;
+      for (const dx of [-1.2, 0, 1.2]) { g.beginPath(); g.moveTo(6.3 + dx, -17.5); g.lineTo(6.3 + dx, -9); g.stroke(); }
+      g.strokeStyle = OUT; g.lineWidth = 1.3;
+    }
+    if (G.glow) { g.shadowColor = G.glow; g.shadowBlur = 5; g.fillStyle = G.glow; g.fillRect(5.4, -17.4, 1.8, 3.4); g.shadowBlur = 0; }
+    else { g.fillStyle = '#4a505b'; g.fillRect(5.5, -4 - G.len, 1.6, 2); }
+    g.fillStyle = SKINS[v % 4]; g.fillRect(-1.6, -6.4, 3.2, 1.6);
     g.fillStyle = helm; disc(g, 0, -9.5, 5.2); fs(g);
     g.fillStyle = 'rgba(255,255,255,0.32)'; oval(g, -1.6, -11, 2.3, 1.4); g.fill();
   }
-  const SOLDIER = [0, 1].map(step => [false, true].map(lead => sprite(20, 30, 4, g => paintSoldier(g, step, lead))));
+  const solCache = {};
+  const soldierSprite = (step, lead, v, gun) =>
+    solCache[`${step}${lead ? 1 : 0}${v}${gun}`] ||= sprite(20, 38, 4, g => paintSoldier(g, step, lead, v, gun));
+  const variant = i => (i * 7) % 6;
 
   const ZPAL = {
-    grunt:  { skin: '#a397bd', shade: '#7f7399', cloth: '#6d3b4f', pants: '#3a3446' },
-    runner: { skin: '#b9a6b4', shade: '#8f7c8b', cloth: '#b0602f', pants: '#463a4e' },
-    brute:  { skin: '#8f83a8', shade: '#6a5f84', cloth: '#4f2b5e', pants: '#2d2638' },
+    grunt: [
+      { skin: '#a397bd', shade: '#7f7399', cloth: '#6d3b4f', pants: '#3a3446' },
+      { skin: '#9fb0b8', shade: '#7a8b94', cloth: '#4a5a7a', pants: '#33313d' },
+      { skin: '#b5a58f', shade: '#8f7f6a', cloth: '#7a6a4a', pants: '#3d3530' },
+    ],
+    runner: [
+      { skin: '#b9a6b4', shade: '#8f7c8b', cloth: '#b0602f', pants: '#463a4e' },
+      { skin: '#a8b0a0', shade: '#848c7c', cloth: '#a8323a', pants: '#3a3446' },
+      { skin: '#c0aea0', shade: '#9a887a', cloth: '#c08a2a', pants: '#2e2a36' },
+    ],
+    brute: [
+      { skin: '#8f83a8', shade: '#6a5f84', cloth: '#4f2b5e', pants: '#2d2638' },
+      { skin: '#8a95a0', shade: '#66717c', cloth: '#2f3f4f', pants: '#262a30' },
+      { skin: '#a08a80', shade: '#7a645a', cloth: '#5e2a22', pants: '#2d2422' },
+    ],
   };
   // The horde faces the camera, arms reaching for the squad.
-  function paintZombie(g, type, f, flash) {
-    const p = ZPAL[type], F = c => flash ? '#ffffff' : c, sw = [-2, 0, 2, 0][f];
+  function paintZombie(g, type, f, flash, pv) {
+    const p = ZPAL[type][pv], F = c => flash ? '#ffffff' : c, sw = [-2, 0, 2, 0][f];
     g.fillStyle = F(p.pants); rr(g, -5.2, 3 + sw * 0.5, 4.2, 9, 1.6); fs(g); rr(g, 1, 3 - sw * 0.5, 4.2, 9, 1.6); fs(g);
     g.fillStyle = F(p.cloth);
     g.beginPath(); g.moveTo(-8, -5); g.lineTo(8, -5); g.lineTo(7.5, 6); g.lineTo(5, 4.5); g.lineTo(3, 7);
@@ -132,7 +164,7 @@ import {
     g.fillStyle = '#efe6d2'; g.fillRect(-1.8, -7.6, 1, 1); g.fillRect(0.6, -7.6, 1, 1);
   }
   const zCache = {};
-  const zSprite = (type, f, fl) => zCache[type + f + fl] ||= sprite(32, 42, 4, g => paintZombie(g, type, f, fl));
+  const zSprite = (type, f, fl, pv = 0) => zCache[type + f + fl + pv] ||= sprite(32, 42, 4, g => paintZombie(g, type, f, fl, pv));
 
   function paintCrate(g, aid) {
     g.fillStyle = aid ? '#eee7da' : '#b8783a'; rr(g, -18, -18, 36, 36, 3); fs(g);
@@ -284,6 +316,12 @@ import {
       for (let k = 0; k < 4; k++) pts.push([pts[k][0] + (r() - 0.5) * 22, pts[k][1] + 4 + r() * 10]);
       wrap(0, o => { g.beginPath(); pts.forEach(([x, y], k) => k ? g.lineTo(x, y + o) : g.moveTo(x, y + o)); g.stroke(); });
     }
+    g.strokeStyle = 'rgba(0,0,0,0.14)'; g.lineWidth = 5;
+    for (const lane of [ROAD_L + 72, ROAD_R - 72]) for (const dx of [-11, 11]) {
+      g.beginPath();
+      for (let y = 0; y <= TILE_H; y += 8) g.lineTo(lane + dx + Math.sin(y / TILE_H * Math.PI * 4 + lane) * 7, y);
+      g.stroke();
+    }
     g.fillStyle = 'rgba(0,0,0,0.25)'; g.fillRect(ROAD_L + 7, 0, 4, TILE_H); g.fillRect(ROAD_R - 11, 0, 4, TILE_H);
     for (let y = 0; y < TILE_H; y += 16) {
       g.fillStyle = (y / 16) % 2 ? '#ece2cf' : '#c8362e';
@@ -327,11 +365,50 @@ import {
     return c;
   })();
 
+  const HURT = (() => {
+    const [c, g] = makeCanvas(W, H, 1);
+    const rad = g.createRadialGradient(W / 2, H / 2, H * 0.28, W / 2, H / 2, H * 0.72);
+    rad.addColorStop(0, 'rgba(255,30,50,0)'); rad.addColorStop(1, 'rgba(255,30,50,0.85)');
+    g.fillStyle = rad; g.fillRect(0, 0, W, H);
+    return c;
+  })();
+  const DUST = Array.from({ length: 22 }, () => ({ x: Math.random() * W, y: Math.random() * H, r: 1 + Math.random() * 2.5, a: 0.05 + Math.random() * 0.12, vx: -6 - Math.random() * 12 }));
+
+  // Roadside set pieces ride on the verges; dead trees overhang the road in front of the action.
+  const PROP_KINDS = ['car', 'sign', 'sandbags', 'tree', 'tree', 'car'];
+  // A dead tree seen from above: limbs that fork twice, reaching mostly over the road.
+  const treeCache = {};
+  function treeSprite(side, n) {
+    return treeCache[`${side}${n}`] ||= sprite(120, 120, 3, g => {
+      const r = rng(n * 131 + (side > 0 ? 7 : 0));
+      const limb = (x, y, a, L, w, d) => {
+        const x2 = x + Math.cos(a) * L, y2 = y + Math.sin(a) * L;
+        g.strokeStyle = '#2e2118'; g.lineWidth = w + 1.4; g.beginPath(); g.moveTo(x, y); g.lineTo(x2, y2); g.stroke();
+        g.strokeStyle = '#5a4230'; g.lineWidth = w; g.beginPath(); g.moveTo(x, y); g.lineTo(x2, y2); g.stroke();
+        if (d > 0) for (const t of [-1, 1]) limb(x2, y2, a + t * (0.35 + r() * 0.3), L * (0.55 + r() * 0.15), w * 0.62, d - 1);
+      };
+      const face = side < 0 ? 0 : Math.PI;
+      for (let i = 0; i < 6; i++) limb(0, 0, face + (i - 2.5) * 0.55 + (r() - 0.5) * 0.3, 22 + r() * 12, 4.5, 2);
+      g.fillStyle = '#4a3626'; g.strokeStyle = OUT; g.lineWidth = 1.3; disc(g, 0, 0, 7.5); g.fill(); g.stroke();
+      g.strokeStyle = '#6b5038'; g.lineWidth = 1; disc(g, 0, 0, 4.5); g.stroke();
+    });
+  }
+  function makeProp(y) {
+    const side = Math.random() < 0.5 ? -1 : 1, kind = PROP_KINDS[(Math.random() * PROP_KINDS.length) | 0];
+    const x = kind === 'tree' ? (side < 0 ? 22 : W - 22) : side < 0 ? 16 + Math.random() * 6 : W - 16 - Math.random() * 6;
+    return { kind, side, x, y, rot: (Math.random() - 0.5) * 0.6, k: Math.random(), n: (Math.random() * 8) | 0 };
+  }
+  function seedProps() {
+    S.props = [];
+    for (let y = -40; y < H; y += 130 + Math.random() * 120) S.props.push(makeProp(y));
+    S.propNext = 140 + Math.random() * 160;
+  }
+
   // ---------- spawning ----------
   function addEnemy(type, x, y) {
     const d = ENEMIES[type], hp = scaleHp(type, S.wave);
     S.enemies.push({
-      type, x: clampX(x, d.r), y, hp, maxHp: hp, r: d.r, bite: scaleBite(type, S.wave), score: d.score,
+      type, x: clampX(x, d.r), y, hp, maxHp: hp, r: d.r, bite: scaleBite(type, S.wave), score: d.score, pv: (Math.random() * 3) | 0,
       walk: d.walk * (1 + Math.min(S.wave, 15) * 0.03), flash: 0, ph: Math.random() * 6,
     });
   }
@@ -380,6 +457,12 @@ import {
   }
   function loseSoldiers(loss, color = '#ff4d5a') {
     if (loss <= 0) return;
+    const k = Math.min(loss, 14), drawn = drawnCount();
+    for (let i = 0; i < k; i++) {
+      const [ox, oy] = slot((Math.random() * drawn) | 0);
+      S.fallen.push({ x: S.x + ox, y: SQUAD_Y + oy, vx: (ox >= 0 ? 1 : -1) * (40 + Math.random() * 90), vz: 120 + Math.random() * 110, z: 0, rot: 0, vr: (Math.random() - 0.5) * 16, t: 0, v: variant(i + 3) });
+    }
+    S.hurt = Math.min(0.55, S.hurt + 0.22 + loss / 80);
     S.n -= loss;
     S.shake = Math.min(0.45, S.shake + 0.12 + Math.min(0.2, loss / 40));
     puff(S.x, SQUAD_Y, color, 10 + Math.min(20, loss), 120);
@@ -402,6 +485,12 @@ import {
         });
       }
     }
+    if (w.id !== 'laser') {
+      for (let i = 0; i < Math.min(shooters, 5); i++) {
+        const [ox, oy] = slot(i);
+        S.parts.push({ x: S.x + ox + 8, y: SQUAD_Y + oy - 12, vx: 40 + Math.random() * 60, vy: -20 - Math.random() * 40, life: 0.45, c: '#e6b14a', size: 2, casing: true, rot: Math.random() * 3, vr: 18 });
+      }
+    }
     S.muzzle = 0.05;
   }
 
@@ -411,19 +500,27 @@ import {
       puff(e.x, e.y, '#ffb347', 50, 240, true);
       puff(e.x, e.y, '#b9a7d9', 40, 180);
       splat(e.x, e.y, e.r * 1.1, '#3a1d33');
+      S.rings.push({ x: e.x, y: e.y, r: e.r, life: 0.7, max: e.r * 6 }, { x: e.x, y: e.y, r: e.r * 0.5, life: 0.9, max: e.r * 4 });
+      S.slow = 0.9;
       S.banner = { text: `${e.boss.name} down`, t: 1.8 };
       S.shake = 0.6;
       sfx(220, 0.6, 'triangle', 0.12, 3);
     } else {
       puff(e.x, e.y, '#b9a7d9', 10, 110);
       splat(e.x, e.y + 4, e.r * 0.9);
+      S.corpses.push({ type: e.type, pv: e.pv, x: e.x, y: e.y, r: e.r, dir: Math.random() < 0.5 ? -1 : 1, t: 0 });
       sfx(160 + Math.random() * 60, 0.06, 'square', 0.025, 0.5);
     }
   }
 
   function breakCrate(c) {
     c.dead = true;
-    puff(c.x, c.y, c.reward === 'aid' ? '#ffffff' : '#c98a4a', 18, 150);
+    puff(c.x, c.y, c.reward === 'aid' ? '#ffffff' : '#c98a4a', 14, 150);
+    for (let i = 0; i < 9; i++) {
+      const a = Math.random() * Math.PI * 2, sp = 90 + Math.random() * 140;
+      S.parts.push({ x: c.x, y: c.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 0.55 + Math.random() * 0.25, c: c.reward === 'aid' ? '#eee7da' : '#b8783a', size: 3, plank: true, rot: a, vr: (Math.random() - 0.5) * 20 });
+    }
+    S.rings.push({ x: c.x, y: c.y, r: 10, life: 0.35, max: 50 });
     if (c.reward === 'weapon' && S.wi < WEAPONS.length - 1) {
       S.wi++;
       float(c.x, c.y, WEAPONS[S.wi].name + '!', '#ffb347');
@@ -598,7 +695,26 @@ import {
     for (const d of S.decals) d.y += road;
     S.decals = S.decals.filter(d => d.y < H + 40);
 
-    for (const p of S.parts) { p.x += p.vx * dt; p.y += p.vy * dt + road; p.vx *= 0.92; p.vy *= 0.92; p.life -= dt; }
+    for (const c of S.corpses) { c.y += road; c.t += dt; }
+    S.corpses = S.corpses.filter(c => c.t < 0.65);
+    for (const f of S.fallen) {
+      f.t += dt; f.y += road; f.z = Math.max(0, f.z + f.vz * dt); f.vz -= 620 * dt;
+      if (f.z > 0) { f.x += f.vx * dt; f.rot += f.vr * dt; }
+    }
+    S.fallen = S.fallen.filter(f => f.t < 1.1);
+    for (const r of S.rings) { r.life -= dt; r.r += (r.max - r.r) * Math.min(1, dt * 7); }
+    S.rings = S.rings.filter(r => r.life > 0);
+    for (const p of S.props) p.y += road;
+    S.props = S.props.filter(p => p.y < H + 90);
+    if ((S.propNext -= road) <= 0) { S.props.push(makeProp(-70)); S.propNext = 140 + Math.random() * 180; }
+    for (const d of DUST) {
+      d.x += d.vx * dt; d.y += road * 0.6 + 5 * dt;
+      if (d.x < -5) d.x += W + 10;
+      if (d.y > H + 5) d.y -= H + 10;
+    }
+    S.hurt = Math.max(0, S.hurt - dt * 1.3);
+
+    for (const p of S.parts) { p.x += p.vx * dt; p.y += p.vy * dt + road; p.vx *= 0.92; p.vy *= 0.92; p.life -= dt; if (p.vr) p.rot += p.vr * dt; }
     S.parts = S.parts.filter(p => p.life > 0);
     for (const f of S.floats) { f.y -= 40 * dt; f.life -= dt; }
     S.floats = S.floats.filter(f => f.life > 0);
@@ -632,6 +748,72 @@ import {
     ctx.globalAlpha = 1;
   }
 
+  function drawCorpses() {
+    for (const c of S.corpses) {
+      const p = Math.min(1, c.t / 0.22), fade = 1 - Math.max(0, (c.t - 0.3) / 0.35);
+      ctx.save(); ctx.globalAlpha = fade;
+      ctx.translate(c.x, c.y + c.r * 0.6); ctx.rotate(c.dir * p * 1.35); ctx.scale(1, 1 - p * 0.25);
+      blit(zSprite(c.type, 1, 0, c.pv), 0, -c.r * 0.6 - 2, c.r / 11);
+      ctx.restore();
+    }
+  }
+
+  function drawFallen() {
+    for (const f of S.fallen) {
+      ctx.globalAlpha = 1 - Math.max(0, (f.t - 0.75) / 0.35);
+      shadow(f.x, f.y + 5, 6, 2.5);
+      ctx.save(); ctx.translate(f.x, f.y - 6 - f.z * 0.35); ctx.rotate(f.rot);
+      blit(soldierSprite(0, false, f.v, WEAPONS[S.wi].id), 0, 0);
+      ctx.restore();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  function drawProp(p, front) {
+    const { x, y } = p;
+    ctx.strokeStyle = OUT; ctx.lineWidth = 1.3; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    if (p.kind === 'tree') {
+      const img = treeSprite(p.side, p.n);
+      ctx.save();
+      if (!front) {
+        // The tree's shadow falls on the ground, offset down and right.
+        ctx.globalAlpha = 0.22; ctx.filter = 'brightness(0)';
+        ctx.translate(x + 9, y + 12); ctx.rotate(p.rot); ctx.scale(1, 0.8); blit(img, 0, 0);
+      } else { ctx.translate(x, y); ctx.rotate(p.rot); blit(img, 0, 0); }
+      ctx.restore();
+      return;
+    }
+    if (front) return;
+    ctx.save(); ctx.translate(x, y); ctx.rotate(p.rot);
+    if (p.kind === 'car') {
+      ctx.fillStyle = 'rgba(0,0,0,0.3)'; rr(ctx, -12, -21, 30, 50, 8); ctx.fill();
+      ctx.fillStyle = '#1e1c22';
+      for (const [wx, wy] of [[-15, -15], [11, -15], [-15, 11], [11, 11]]) { rr(ctx, wx, wy, 5, 10, 2); ctx.fill(); }
+      ctx.fillStyle = p.k < 0.5 ? '#8a3f2a' : '#4f5f6e'; rr(ctx, -13, -23, 26, 48, 7); fs(ctx);
+      ctx.fillStyle = 'rgba(0,0,0,0.25)'; rr(ctx, 2, -21, 10, 44, 5); ctx.fill();
+      ctx.fillStyle = '#2a2d36'; rr(ctx, -10, -14, 20, 9, 3); fs(ctx); rr(ctx, -10, 9, 20, 7, 3); fs(ctx);
+      ctx.fillStyle = p.k < 0.5 ? '#6e2f1f' : '#3d4a57'; rr(ctx, -9, -4, 18, 12, 3); fs(ctx);
+      ctx.strokeStyle = 'rgba(220,230,240,0.5)'; ctx.lineWidth = 0.8;
+      ctx.beginPath(); ctx.moveTo(-6, -13); ctx.lineTo(-1, -9); ctx.lineTo(3, -12); ctx.moveTo(-1, -9); ctx.lineTo(1, -6); ctx.stroke();
+      ctx.fillStyle = 'rgba(120,60,20,0.55)'; oval(ctx, -6, 14, 3, 2); ctx.fill(); oval(ctx, 7, -18, 2.4, 1.6); ctx.fill();
+    } else if (p.kind === 'sign') {
+      ctx.fillStyle = 'rgba(0,0,0,0.28)'; ctx.fillRect(-1, 2, 14, 3);
+      ctx.fillStyle = '#7c8391'; rr(ctx, -1.5, -2, 3, 8, 1); fs(ctx);
+      ctx.fillStyle = '#2f6fd6'; rr(ctx, -11, -16, 22, 15, 2); fs(ctx);
+      ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(-6, -8.5); ctx.lineTo(5, -8.5); ctx.moveTo(1, -12.5); ctx.lineTo(5, -8.5); ctx.lineTo(1, -4.5); ctx.stroke();
+    } else {
+      for (let i = 0; i < 5; i++) {
+        const a = -0.9 + i * 0.45, bx = Math.cos(a) * 14 * -p.side, by = Math.sin(a) * 16;
+        ctx.fillStyle = 'rgba(0,0,0,0.22)'; oval(ctx, bx + 2, by + 3, 8, 5, a); ctx.fill();
+        ctx.fillStyle = i % 2 ? '#b39a6a' : '#a68d5e'; oval(ctx, bx, by, 8, 5, a); fs(ctx);
+        ctx.strokeStyle = 'rgba(70,50,30,0.5)'; ctx.lineWidth = 0.8; ctx.beginPath(); ctx.moveTo(bx - 4, by); ctx.lineTo(bx + 4, by); ctx.stroke();
+        ctx.strokeStyle = OUT; ctx.lineWidth = 1.3;
+      }
+    }
+    ctx.restore();
+  }
+
   function drawGate(g) {
     const top = g.y - GATE_H / 2;
     ctx.globalAlpha = g.used ? 0.25 : 1;
@@ -643,7 +825,18 @@ import {
       ctx.save(); ctx.beginPath(); ctx.rect(x0 + 5, top, x1 - x0 - 10, GATE_H); ctx.clip();
       ctx.strokeStyle = col(0.32); ctx.lineWidth = 2;
       for (let x = x0 - 40 + (S.time * 30) % 14; x < x1 + 10; x += 14) { ctx.beginPath(); ctx.moveTo(x, top + GATE_H); ctx.lineTo(x + GATE_H, top); ctx.stroke(); }
+      const span = x1 - x0 + 80, sx = x0 - 40 + (S.time * 110 + (x0 > ROAD_L ? span / 2 : 0)) % span;
+      const band = ctx.createLinearGradient(sx - 18, 0, sx + 18, 0);
+      band.addColorStop(0, 'rgba(255,255,255,0)'); band.addColorStop(0.5, 'rgba(255,255,255,0.32)'); band.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = band; ctx.fillRect(sx - 18, top, 36, GATE_H);
       ctx.restore();
+      if (!g.used && Math.random() < 0.75) {
+        ctx.globalCompositeOperation = 'lighter'; ctx.strokeStyle = col(0.85); ctx.lineWidth = 1.2;
+        ctx.beginPath(); ctx.moveTo(x0 + 6, top - 6);
+        for (let x = x0 + 14; x < x1 - 6; x += 9) ctx.lineTo(x, top - 6 + (Math.random() - 0.5) * 7);
+        ctx.lineTo(x1 - 6, top - 6); ctx.stroke();
+        ctx.globalCompositeOperation = 'source-over';
+      }
       ctx.shadowColor = col(1); ctx.shadowBlur = 10;
       ctx.fillStyle = good ? '#cfe6ff' : '#ffc9cd'; ctx.fillRect(x0 + 5, top, x1 - x0 - 10, 3);
       ctx.shadowBlur = 0;
@@ -740,7 +933,9 @@ import {
   function drawEnemy(e) {
     if (e.type === 'boss') return drawBoss(e);
     shadow(e.x, e.y + e.r * 0.95, e.r * 0.85, e.r * 0.3);
-    blit(zSprite(e.type, Math.floor(e.ph) % 4, e.flash > 0 ? 1 : 0), e.x, e.y - 2, e.r / 11);
+    ctx.save(); ctx.translate(e.x, e.y - 2); ctx.rotate(Math.sin(e.ph * 0.5) * (e.type === 'runner' ? 0.12 : 0.07));
+    blit(zSprite(e.type, Math.floor(e.ph) % 4, e.flash > 0 ? 1 : 0, e.pv), 0, 0, e.r / 11);
+    ctx.restore();
     if (e.type === 'brute' && e.hp < e.maxHp) {
       ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.fillRect(e.x - 16, e.y - e.r - 16, 32, 4);
       ctx.fillStyle = '#ff5a1f'; ctx.fillRect(e.x - 16, e.y - e.r - 16, 32 * e.hp / e.maxHp, 4);
@@ -753,15 +948,26 @@ import {
     list.sort((a, b) => a[1] - b[1]);
     ctx.fillStyle = 'rgba(0,0,0,0.3)';
     for (const [x, y] of list) { oval(ctx, x, y + 5, 6.5, 2.6); ctx.fill(); }
-    const moving = S.roadV > 5;
-    for (const [x, y, i] of list) blit(SOLDIER[moving ? Math.floor(S.time * 8 + i * 0.37) % 2 : 0][i === 0 ? 1 : 0], x, y - 6);
+    const moving = S.roadV > 5, gun = WEAPONS[S.wi].id;
+    for (const [x, y, i] of list) blit(soldierSprite(moving ? Math.floor(S.time * 8 + i * 0.37) % 2 : 0, i === 0, variant(i), gun), x, y - 6);
+    // The leader carries the squad's flag.
+    const fx = S.x - 5, ftop = SQUAD_Y - 36;
+    ctx.strokeStyle = OUT; ctx.lineWidth = 1.2; ctx.fillStyle = '#d6d2de'; ctx.fillRect(fx - 0.8, ftop, 1.6, 30);
+    ctx.fillStyle = '#ff5a1f'; ctx.beginPath(); ctx.moveTo(fx, ftop);
+    for (let k = 1; k <= 4; k++) ctx.lineTo(fx - k * 4, ftop + Math.sin(S.time * 7 - k) * 1.8);
+    for (let k = 4; k >= 1; k--) ctx.lineTo(fx - k * 4, ftop + 9 + Math.sin(S.time * 7 - k) * 1.8);
+    ctx.lineTo(fx, ftop + 9); ctx.closePath(); fs(ctx);
     if (S.muzzle > 0) {
       ctx.globalCompositeOperation = 'lighter';
-      const shooters = Math.min(k, 24);
-      for (let i = 0; i < shooters; i++) {
-        const [ox, oy] = slot(i);
-        ctx.fillStyle = 'rgba(255,220,140,0.85)'; disc(ctx, S.x + ox + 6.3, SQUAD_Y + oy - 24, 2.6 + Math.random() * 1.6); ctx.fill();
+      // Flash only some of the guns each shot, small, so the squad stays visible.
+      const wcol = WEAPONS[S.wi].color, big = gun === 'shotgun' ? 1.3 : 1;
+      for (let i = 0; i < Math.min(k, 24); i++) {
+        if (Math.random() > 0.45) continue;
+        const [ox, oy] = slot(i), mx = S.x + ox + 6.3, my = SQUAD_Y + oy - 26;
+        ctx.fillStyle = wcol; ctx.globalAlpha = 0.35; disc(ctx, mx, my, (2.4 + Math.random() * 1.2) * big); ctx.fill();
+        ctx.globalAlpha = 0.9; ctx.fillStyle = '#fffbe8'; disc(ctx, mx, my, 0.9 * big); ctx.fill();
       }
+      ctx.globalAlpha = 1;
       ctx.globalCompositeOperation = 'source-over';
     }
     const label = String(S.n), y = SQUAD_Y - radius() - 16;
@@ -795,7 +1001,12 @@ import {
     for (const p of S.parts) {
       ctx.globalCompositeOperation = p.glow ? 'lighter' : 'source-over';
       ctx.globalAlpha = Math.min(1, p.life * 3); ctx.fillStyle = p.c;
-      ctx.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size);
+      if (p.casing || p.plank) {
+        ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot);
+        if (p.plank) { ctx.strokeStyle = OUT; ctx.lineWidth = 0.8; ctx.fillRect(-5, -1.5, 10, 3); ctx.strokeRect(-5, -1.5, 10, 3); }
+        else ctx.fillRect(-0.8, -1.6, 1.6, 3.2);
+        ctx.restore();
+      } else ctx.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size);
     }
     ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
   }
@@ -804,19 +1015,37 @@ import {
     ctx.setTransform(scale, 0, 0, scale, 0, 0);
     if (S.shake > 0) ctx.translate((Math.random() - 0.5) * S.shake * 18, (Math.random() - 0.5) * S.shake * 18);
     drawGround();
+    S.props.forEach(p => drawProp(p, false));
     drawDecals();
+    drawCorpses();
     S.obstacles.filter(o => o.type === 'pit').forEach(drawObstacle);
     S.gates.forEach(drawGate);
     S.obstacles.filter(o => o.type !== 'pit').forEach(drawObstacle);
     S.crates.forEach(drawCrate);
     [...S.enemies].sort((a, b) => a.y - b.y).forEach(drawEnemy);
+    drawFallen();
     drawSquad();
     drawBullets();
     drawParts();
+    for (const r of S.rings) {
+      ctx.globalAlpha = Math.min(1, r.life * 2); ctx.strokeStyle = '#fff3d6'; ctx.lineWidth = 3;
+      disc(ctx, r.x, r.y, r.r); ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+    S.props.forEach(p => drawProp(p, true));
+    for (const d of DUST) { ctx.fillStyle = `rgba(255,236,205,${d.a})`; disc(ctx, d.x, d.y, d.r); ctx.fill(); }
     for (const f of S.floats) { ctx.globalAlpha = Math.min(1, f.life * 2); glowText(f.text, f.x, f.y, 20, f.c); }
     ctx.globalAlpha = 1;
     ctx.drawImage(VIGNETTE, -20, -20, W + 40, H + 40);
+    if (S.hurt > 0) { ctx.globalAlpha = S.hurt; ctx.drawImage(HURT, -20, -20, W + 40, H + 40); ctx.globalAlpha = 1; }
     const boss = S.enemies.find(e => e.type === 'boss');
+    const end = S.plan.at(-1)?.t;
+    if (!boss && end && S.mode !== 'title') {
+      const bw = ROAD_R - ROAD_L - 40, x0 = ROAD_L + 20;
+      ctx.fillStyle = 'rgba(0,0,0,0.5)'; rr(ctx, x0, 10, bw, 7, 3.5); ctx.fill();
+      ctx.fillStyle = '#ff8a1f'; rr(ctx, x0 + 1, 11, Math.max(0, (bw - 2) * Math.min(1, S.t / end)), 5, 2.5); ctx.fill();
+      if (isBossWave(S.wave)) { ctx.fillStyle = '#ff3340'; ctx.strokeStyle = OUT; ctx.lineWidth = 1.2; disc(ctx, x0 + bw + 6, 13.5, 6); fs(ctx); glowText('!', x0 + bw + 6, 14, 11); }
+    }
     if (boss) {
       const bw = ROAD_R - ROAD_L - 20;
       glowText(boss.boss.name, W / 2, 16, 14);
@@ -853,7 +1082,7 @@ import {
   function play() {
     unlockAudio();
     if (S.mode === 'paused') { if (!S.plan.length) startWave(); }
-    else { S = fresh(); startWave(); }
+    else { S = fresh(); seedProps(); startWave(); }
     S.mode = 'play'; ov.hidden = true; last = 0;
   }
   function pause() {
@@ -907,7 +1136,8 @@ import {
   function loop(now) {
     const dt = last ? Math.min(0.05, (now - last) / 1000) : 0;
     last = now;
-    if (S.mode === 'play') update(dt);
+    // A boss going down plays in slow motion for a moment.
+    if (S.mode === 'play') { update(S.slow > 0 ? dt * 0.35 : dt); S.slow = Math.max(0, S.slow - dt); }
     draw();
     hud();
     requestAnimationFrame(loop);
@@ -931,6 +1161,7 @@ import {
   function start(data) {
     if (!data?.wave) data = session.get() || data;
     S = fresh(data?.wave ? data : {});
+    seedProps();
     resize();
     if (data?.wave) { S.mode = 'paused'; showOverlay('paused'); } else showOverlay('title');
     requestAnimationFrame(loop);
