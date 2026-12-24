@@ -46,9 +46,9 @@ export const BOSSES = [
 
 export const isBossWave = wave => wave % 5 === 0 || wave % 5 === 3;
 
-// From wave 11 bosses walk faster each wave (x1.3, x1.6, ... up to x3), so late bosses
+// From wave 6 bosses walk faster each wave (x1.3, x1.6, ... up to x3.5), so they
 // press down the road instead of dying near the top of the screen.
-export const bossPace = wave => Math.min(3, 1 + 0.3 * Math.max(0, wave - 10));
+export const bossPace = wave => Math.min(3.5, 1 + 0.3 * Math.max(0, wave - 5));
 
 export function bossFor(wave) {
   const mini = wave % 5 !== 0;
