@@ -1,7 +1,7 @@
 import {
   W, H, ROAD_L, ROAD_R, SQUAD_Y, ROAD_SPEED, WEAPONS, ENEMIES, OBSTACLES, MAX_DRAWN,
   scaleHp, scaleBite, bossFor, spitHp, gateNeed, START_SQUAD, applyGate, improveGate, gateLabel,
-  isGood, volley, wavePlan, slot, squadRadius, obstacleLoss, rng, isBossWave, keyVelocity, squadDps, bossHp, bossHorde,
+  isGood, volley, wavePlan, slot, squadRadius, obstacleLoss, rng, isBossWave, keyVelocity, squadDps, bossHp, bossHorde, crateGives,
 } from './logic.js';
 import { createSound } from './sound.js';
 
@@ -435,7 +435,7 @@ import { createSound } from './sound.js';
       S.hordeT = 1.5;
       S.enemies.push({
         type: 'boss', boss: b, mini: b.mini, x: ev.x, y: -b.r * 1.3, hp, maxHp: hp, r: b.r, walk: b.walk,
-        bite: b.bite, score: b.score, flash: 0, ph: 0, abT: b.every || 0, wind: 0, charging: 0, tx: ev.x,
+        bite: b.bite, score: b.score, flash: 0, ph: 0, abT: b.every || 0, wind: 0, charging: 0, tx: ev.x, enterT: 1.6,
       });
       for (let i = 0; i < b.escorts; i++) addEnemy('brute', ev.x + (i % 2 ? 1 : -1) * (b.r + 26 + Math.floor(i / 2) * 22), -b.r - 10);
       S.banner = { text: b.name, sub: b.mini ? 'mini boss' : 'boss', t: 2.4 };
@@ -553,7 +553,7 @@ import { createSound } from './sound.js';
       S.parts.push({ x: c.x, y: c.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 0.55 + Math.random() * 0.25, c: c.reward === 'aid' ? '#eee7da' : '#b8783a', size: 3, plank: true, rot: a, vr: (Math.random() - 0.5) * 20 });
     }
     S.rings.push({ x: c.x, y: c.y, r: 10, life: 0.35, max: 50 });
-    if (c.reward === 'weapon' && S.wi < WEAPONS.length - 1) {
+    if (c.reward === 'weapon' && crateGives(S.wi, S.wave) === 'next') {
       S.wi++;
       float(c.x, c.y, WEAPONS[S.wi].name + '!', '#ffb347');
       S.banner = { text: WEAPONS[S.wi].name, sub: 'new weapon', t: 1.3 };
@@ -613,6 +613,12 @@ import { createSound } from './sound.js';
   // Boss abilities; returns the walk speed for this frame.
   function bossAct(e, dt) {
     const b = e.boss;
+    // On arrival a boss stands at the top for a moment, roaring, before it advances.
+    if (e.enterT > 0) {
+      if (e.y < e.r * 0.9) return b.walk * 2.5;
+      e.enterT -= dt;
+      return 0;
+    }
     if (b.id === 'hulk' && e.y > 0) {
       e.stompT = (e.stompT ?? 0.8) - dt;
       if (e.stompT <= 0) {
@@ -671,7 +677,9 @@ import { createSound } from './sound.js';
   // ---------- update ----------
   function update(dt) {
     S.time += dt; S.t += dt;
-    while (S.pi < S.plan.length && S.plan[S.pi].t <= S.t) spawn(S.plan[S.pi++]);
+    // A boss waits until the last gate, obstacle and crate have passed, so the road stops as it arrives.
+    const roadBusy = () => S.gates.some(g => !g.used) || S.obstacles.some(o => !o.used) || S.crates.length;
+    while (S.pi < S.plan.length && S.plan[S.pi].t <= S.t && !(S.plan[S.pi].kind === 'boss' && roadBusy())) spawn(S.plan[S.pi++]);
 
     // Now and then someone in the horde groans.
     if (S.enemies.length && (S.groanT = (S.groanT ?? 2) - dt) <= 0) { S.groanT = 1.5 + Math.random() * 3.5; sfx('groan'); }
@@ -679,7 +687,7 @@ import { createSound } from './sound.js';
     // Hordes of small attackers keep coming while a boss is alive.
     const bossOn = S.enemies.find(e => e.boss);
     if (bossOn && (S.hordeT -= dt) <= 0) {
-      const h = bossHorde(S.wave, bossOn.mini);
+      const h = bossHorde(S.wave, bossOn.mini) || { every: 99, count: 0 };
       S.hordeT = h.every;
       for (let i = 0; i < h.count; i++)
         addEnemy(h.runners && i % 3 === 2 ? 'runner' : 'grunt', ROAD_L + 20 + Math.random() * (ROAD_R - ROAD_L - 40), -20 - Math.random() * 50);
@@ -1059,7 +1067,7 @@ import { createSound } from './sound.js';
     ctx.fillStyle = 'rgba(20,14,24,0.85)'; rr(ctx, c.x - 17, c.y + 13, 34, 17, 8.5); ctx.fill();
     ctx.font = `14px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillStyle = '#fff'; ctx.fillText(Math.ceil(c.hp), c.x, c.y + 22);
-    const tag = aid ? `+${c.amount} aid` : S.wi < WEAPONS.length - 1 ? WEAPONS[S.wi + 1].name : 'Damage +15%';
+    const tag = aid ? `+${c.amount} aid` : crateGives(S.wi, S.wave) === 'next' ? WEAPONS[S.wi + 1].name : 'Damage +15%';
     ctx.font = `13px ${FONT}`;
     const w = ctx.measureText(tag).width + 16;
     ctx.fillStyle = aid ? '#e33a3f' : '#ff8a1f'; ctx.strokeStyle = OUT; ctx.lineWidth = 1.2;

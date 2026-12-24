@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { squadDps, bossHp, bossHorde, BOSS_MIN_FIGHT, keyVelocity, KEY_SPEED, gainScale, gateNeed, weaponDps, WEAPON_BOOST, obstacleLoss, ROAD_L, ROAD_R, bossFor, BOSSES, isBossWave, scaleBite, firepower, applyGate, improveGate, gateLabel, isGood, volley, wavePlan, scaleHp, WEAPONS, MAX_SQUAD, MAX_SHOOTERS } from '../logic.js';
+import { WEAPON_WAVE, weaponCap, crateGives, squadDps, bossHp, bossHorde, BOSS_MIN_FIGHT, keyVelocity, KEY_SPEED, gainScale, gateNeed, weaponDps, WEAPON_BOOST, obstacleLoss, ROAD_L, ROAD_R, bossFor, BOSSES, isBossWave, scaleBite, firepower, applyGate, improveGate, gateLabel, isGood, volley, wavePlan, scaleHp, WEAPONS, MAX_SQUAD, MAX_SHOOTERS } from '../logic.js';
 
 test('gates apply their operation and stay in range', () => {
   assert.equal(applyGate(5, '+', 3), 8);
@@ -127,6 +127,7 @@ test('bosses last against a big squad, and bring hordes', () => {
   assert.equal(bossHp(100, dps, false), Math.round(dps * BOSS_MIN_FIGHT.big));
   assert.equal(bossHp(100, dps, true), Math.round(dps * BOSS_MIN_FIGHT.mini));
   assert.equal(bossHp(1e9, dps, false), 1e9, 'never below the normal boss health');
+  assert.equal(bossHorde(3, true), null, 'the first young boss comes alone');
   const big = bossHorde(10, false), young = bossHorde(10, true);
   assert.ok(big.count > young.count && big.every < young.every);
   assert.ok(bossHorde(20, false).count > bossHorde(5, false).count);
@@ -136,4 +137,17 @@ test('bites grow more slowly after wave 10', () => {
   assert.ok(Math.abs(scaleBite('grunt', 10) - 1.2 ** 9) < 1e-9);
   const r = scaleBite('grunt', 12) / scaleBite('grunt', 11);
   assert.ok(r > 1 && r < 1.1);
+});
+
+test('weapons unlock by wave, and a wave has at most one weapon crate', () => {
+  assert.equal(weaponCap(1), 1); assert.equal(weaponCap(2), 2);
+  assert.equal(weaponCap(3), 2); assert.equal(weaponCap(4), 3);
+  assert.equal(weaponCap(6), WEAPONS.length - 1);
+  assert.equal(crateGives(2, 3), 'boost', 'no minigun in wave 3');
+  assert.equal(crateGives(2, 4), 'next');
+  assert.equal(crateGives(WEAPONS.length - 1, 30), 'boost');
+  for (let wave = 1; wave <= 15; wave++)
+    for (let seed = 1; seed <= 20; seed++)
+      assert.ok(wavePlan(wave, seed).filter(e => e.kind === 'crate' && e.reward === 'weapon').length <= 1);
+  assert.equal(WEAPON_WAVE.length, WEAPONS.length);
 });
