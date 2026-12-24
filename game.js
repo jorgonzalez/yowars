@@ -1,7 +1,7 @@
 import {
   W, H, ROAD_L, ROAD_R, SQUAD_Y, ROAD_SPEED, WEAPONS, ENEMIES, OBSTACLES, MAX_DRAWN,
   scaleHp, scaleBite, bossFor, spitHp, gateNeed, START_SQUAD, applyGate, improveGate, gateLabel,
-  isGood, volley, wavePlan, slot, squadRadius, obstacleLoss, rng, isBossWave,
+  isGood, volley, wavePlan, slot, squadRadius, obstacleLoss, rng, isBossWave, keyVelocity,
 } from './logic.js';
 
 {
@@ -686,10 +686,16 @@ import {
 
     const rad = radius();
     const dir = (keys.ArrowRight || keys.d ? 1 : 0) - (keys.ArrowLeft || keys.a ? 1 : 0);
-    if (dir) S.tx = S.x + dir * 60;
-    S.tx = clampX(S.tx, rad);
     const px = S.x;
-    S.x = clampX(S.x + (S.tx - S.x) * Math.min(1, dt * (dir ? 6 : 14)), rad);
+    if (dir || S.kv) {
+      // Keys move the squad directly and stop it on release; the pointer target follows.
+      S.kv = keyVelocity(S.kv || 0, dir, dt);
+      S.x = clampX(S.x + S.kv * dt, rad);
+      S.tx = S.x;
+    } else {
+      S.tx = clampX(S.tx, rad);
+      S.x = clampX(S.x + (S.tx - S.x) * Math.min(1, dt * 14), rad);
+    }
     if (dt > 0) S.vx += ((S.x - px) / dt - S.vx) * Math.min(1, dt * 10);
     const shownNow = drawnCount();
     for (let i = S.shown; i < shownNow; i++) S.popT[i] = 0.32;
