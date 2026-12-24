@@ -2,7 +2,7 @@ import {
   W, H, ROAD_L, ROAD_R, SQUAD_Y, ROAD_SPEED, WEAPONS, ENEMIES, OBSTACLES, MAX_DRAWN,
   scaleHp, scaleBite, bossFor, spitHp, gateNeed, START_SQUAD, applyGate, improveGate, gateLabel,
   isGood, volley, wavePlan, slot, squadRadius, obstacleLoss, rng, isBossWave, keyVelocity, squadDps, bossHp, bossHorde, crateGives,
-  LANES, FIELD, laneOf, armoryTime, recruitEvery, RECRUIT_WALK, lanesPlan,
+  LANES, FIELD, laneOf, shotsReachHorde, inHordeLane, armoryTime, recruitEvery, RECRUIT_WALK, lanesPlan,
 } from './logic.js';
 import { createSound } from './sound.js';
 
@@ -537,14 +537,14 @@ import { createSound } from './sound.js';
 
   // ---------- combat ----------
   function fire() {
-    const w = WEAPONS[S.wi], { shooters, dmg } = volley(S.n, w, S.boost);
+    const w = WEAPONS[S.wi], { shooters, dmg } = volley(S.n, w, S.boost), side = lanes() && !shotsReachHorde(S.x);
     for (let i = 0; i < shooters; i++) {
       const [ox, oy] = slot(i);
       for (let p = 0; p < w.pellets; p++) {
         const fan = w.pellets > 1 ? (p / (w.pellets - 1) - 0.5) * w.spread * 2 : 0;
         const a = -Math.PI / 2 + fan + (Math.random() - 0.5) * w.spread * (w.pellets > 1 ? 0.3 : 1);
         S.bullets.push({
-          x: S.x + ox + 6.3, y: SQUAD_Y + oy - 23 - Math.random() * 4,
+          x: S.x + ox + 6.3, side, y: SQUAD_Y + oy - 23 - Math.random() * 4,
           vx: Math.cos(a) * w.speed, vy: Math.sin(a) * w.speed,
           dmg, pierce: w.pierce, color: w.color, laser: w.id === 'laser', seen: null,
         });
@@ -635,6 +635,7 @@ import { createSound } from './sound.js';
       if (c.hp <= 0) breakCrate(c);
       return true;
     }
+    if (b.side) return false;
     for (const e of S.enemies) {
       if (e.hp <= 0 || b.seen?.has(e)) continue;
       const dx = b.x - e.x, dy = b.y - e.y;
@@ -800,7 +801,10 @@ import { createSound } from './sound.js';
 
     for (const b of S.bullets) {
       b.x += b.vx * dt; b.y += b.vy * dt;
-      if (b.y < -20 || b.x < 0 || b.x > W || hit(b)) b.dead = true;
+      if (b.side && inHordeLane(b.x)) {
+        b.dead = true;
+        if (Math.random() < 0.15) S.parts.push({ x: b.x, y: b.y, vx: (b.x < W / 2 ? -1 : 1) * (30 + Math.random() * 50), vy: -20 + Math.random() * 40, life: 0.2, c: b.color, size: 2 });
+      } else if (b.y < -20 || b.x < 0 || b.x > W || hit(b)) b.dead = true;
     }
     S.bullets = S.bullets.filter(b => !b.dead);
 
