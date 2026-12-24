@@ -87,8 +87,11 @@ import { createSound } from './sound.js';
   }
   const blit = (s, x, y, k = 1) => ctx.drawImage(s.c, x - s.w * k / 2, y - s.h * k / 2, s.w * k, s.h * k);
   const shadow = (x, y, rx, ry) => { ctx.fillStyle = 'rgba(0,0,0,0.3)'; oval(ctx, x, y, rx, ry); ctx.fill(); };
-  function glowText(text, x, y, size, fill = '#fff', stroke = 'rgba(20,14,24,0.75)') {
-    ctx.font = `${size}px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  // maxW, when given, shrinks the font until the text fits that width.
+  function glowText(text, x, y, size, fill = '#fff', stroke = 'rgba(20,14,24,0.75)', maxW = 0) {
+    ctx.font = `${size}px ${FONT}`;
+    if (maxW) { const w = ctx.measureText(text).width; if (w > maxW) { size = Math.floor(size * maxW / w); ctx.font = `${size}px ${FONT}`; } }
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.lineWidth = Math.max(3, size / 5); ctx.strokeStyle = stroke; ctx.strokeText(text, x, y);
     ctx.fillStyle = fill; ctx.fillText(text, x, y);
   }
@@ -1347,8 +1350,8 @@ import { createSound } from './sound.js';
       const age = S.banner.d - S.banner.t, pop = age < 0.25 ? 0.5 + 0.5 * easeOutBack(age / 0.25) : 1;
       ctx.save(); ctx.translate(W / 2, H * 0.36); ctx.scale(pop, pop);
       ctx.globalAlpha = Math.min(1, S.banner.t * 2);
-      glowText(S.banner.text, 0, 0, S.banner.text.length > 12 ? 34 : 42);
-      if (S.banner.sub) glowText(S.banner.sub, 0, 34, 16, '#ffb347');
+      glowText(S.banner.text, 0, 0, S.banner.text.length > 12 ? 34 : 42, undefined, undefined, W - 36);
+      if (S.banner.sub) glowText(S.banner.sub, 0, 34, 16, '#ffb347', undefined, W - 36);
       ctx.restore();
     }
   }

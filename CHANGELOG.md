@@ -4,6 +4,11 @@ Versions are `major.minor.patch`, set in `package.json` (`version`) and shown at
 foot of the help page (`help.html`). Each change adds an entry under `## Unreleased`;
 a release turns it into a numbered, dated section.
 
+## 0.8.2 - 2026-12-24
+
+- Banners shrink to fit the screen, so long ones such as "Young broodmother down" are
+  no longer cut off at the edges.
+
 ## 0.8.1 - 2026-12-24
 
 - From wave 11, bosses walk faster each wave (×1.3 at wave 11, +0.3 a wave, at most ×3),
