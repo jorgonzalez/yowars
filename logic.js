@@ -153,9 +153,13 @@ export function rng(seed) {
   };
 }
 
+// From wave 7 on, blue + gates and aid crates give a little more each wave (12% per wave
+// past 6, up to 1.8x), so a squad that took losses can recover against the tougher horde.
+export const gainScale = wave => Math.min(1.8, 1 + 0.12 * Math.max(0, wave - 6));
+
 function pickGate(r, wave, good) {
   const k = r();
-  if (good) return k < 0.1 && wave >= 3 ? { op: 'x', v: 2 } : { op: '+', v: 2 + Math.floor(r() * (2 + wave)) };
+  if (good) return k < 0.1 && wave >= 3 ? { op: 'x', v: 2 } : { op: '+', v: Math.round((2 + Math.floor(r() * (2 + wave))) * gainScale(wave)) };
   return k < 0.15 && wave >= 3 ? { op: '/', v: 2 } : { op: '-', v: 1 + Math.floor(r() * (1 + wave * 2)) };
 }
 
@@ -192,7 +196,7 @@ export function wavePlan(wave, seed) {
   for (let t = 8; t < len; t += 8 + r() * 4) {
     const reward = r() < 0.45 ? 'weapon' : 'aid';
     const hp = Math.round((reward === 'weapon' ? 14 : 8) * 1.3 ** (wave - 1));
-    ev.push({ t, kind: 'crate', reward, hp, amount: 3 + wave * 2, x: ROAD_L + 40 + r() * (span - 20) });
+    ev.push({ t, kind: 'crate', reward, hp, amount: Math.round((3 + wave * 2) * gainScale(wave)), x: ROAD_L + 40 + r() * (span - 20) });
   }
   ev.push(isBossWave(wave)
     ? { t: len + 2, kind: 'boss', x: mid }
