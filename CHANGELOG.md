@@ -4,6 +4,12 @@ Versions are `major.minor.patch`, set in `package.json` (`version`) and shown at
 foot of the help page (`help.html`). Each change adds an entry under `## Unreleased`;
 a release turns it into a numbered, dated section.
 
+## 0.8.1 - 2026-12-24
+
+- From wave 11, bosses walk faster each wave (×1.3 at wave 11, +0.3 a wave, at most ×3),
+  so late bosses press down the road instead of dying near the top of the screen.
+  Waves 1–10 are unchanged.
+
 ## 0.8.0 - 2026-12-24
 
 - New game mode, **Three Lanes**, picked on the start screen next to Classic:
