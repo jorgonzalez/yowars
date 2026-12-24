@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { gainScale, gateNeed, weaponDps, WEAPON_BOOST, obstacleLoss, ROAD_L, ROAD_R, bossFor, BOSSES, isBossWave, scaleBite, firepower, applyGate, improveGate, gateLabel, isGood, volley, wavePlan, scaleHp, WEAPONS, MAX_SQUAD, MAX_SHOOTERS } from '../logic.js';
+import { keyVelocity, KEY_SPEED, gainScale, gateNeed, weaponDps, WEAPON_BOOST, obstacleLoss, ROAD_L, ROAD_R, bossFor, BOSSES, isBossWave, scaleBite, firepower, applyGate, improveGate, gateLabel, isGood, volley, wavePlan, scaleHp, WEAPONS, MAX_SQUAD, MAX_SHOOTERS } from '../logic.js';
 
 test('gates apply their operation and stay in range', () => {
   assert.equal(applyGate(5, '+', 3), 8);
@@ -110,4 +110,14 @@ test('troop gains grow a little from wave 7 on, and only from there', () => {
   assert.equal(gainScale(30), 1.8);
   const aid = w => wavePlan(w, 3).filter(e => e.kind === 'crate').map(e => e.amount);
   assert.ok(aid(9).every(a => a === Math.round((3 + 9 * 2) * gainScale(9))));
+});
+
+test('keyboard steering reaches its speed quickly and stops on release', () => {
+  let v = 0;
+  for (let i = 0; i < 6; i++) v = keyVelocity(v, 1, 1 / 60);   // 0.1 s held
+  assert.ok(v > KEY_SPEED * 0.85 && v <= KEY_SPEED);
+  for (let i = 0; i < 60; i++) v = keyVelocity(v, 1, 1 / 60);
+  assert.ok(v <= KEY_SPEED, 'never faster than the key speed');
+  assert.equal(keyVelocity(v, 0, 1 / 60), 0, 'released: no slide');
+  assert.ok(keyVelocity(KEY_SPEED, -1, 1 / 60) < KEY_SPEED, 'turning round slows first');
 });

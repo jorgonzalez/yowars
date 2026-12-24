@@ -4,6 +4,11 @@ Versions are `major.minor.patch`, set in `package.json` (`version`) and shown at
 foot of the help page (`help.html`). Each change adds an entry under `## Unreleased`;
 a release turns it into a numbered, dated section.
 
+## 0.5.1 - 2026-12-24
+
+- Keyboard steering feels direct: the squad moves at a steady speed while an arrow
+  key (or A/D) is held and stops the moment it is released, instead of sliding on.
+
 ## 0.5.0 - 2026-12-24
 
 More graphics:
