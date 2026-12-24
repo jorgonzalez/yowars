@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { WEAPON_WAVE, weaponCap, crateGives, squadDps, bossHp, bossHorde, BOSS_MIN_FIGHT, keyVelocity, KEY_SPEED, gainScale, gateNeed, weaponDps, WEAPON_BOOST, obstacleLoss, ROAD_L, ROAD_R, bossFor, BOSSES, isBossWave, scaleBite, firepower, applyGate, improveGate, gateLabel, isGood, volley, wavePlan, scaleHp, WEAPONS, MAX_SQUAD, MAX_SHOOTERS } from '../logic.js';
+import { bossPace, WEAPON_WAVE, weaponCap, crateGives, squadDps, bossHp, bossHorde, BOSS_MIN_FIGHT, keyVelocity, KEY_SPEED, gainScale, gateNeed, weaponDps, WEAPON_BOOST, obstacleLoss, ROAD_L, ROAD_R, bossFor, BOSSES, isBossWave, scaleBite, firepower, applyGate, improveGate, gateLabel, isGood, volley, wavePlan, scaleHp, WEAPONS, MAX_SQUAD, MAX_SHOOTERS } from '../logic.js';
 
 test('gates apply their operation and stay in range', () => {
   assert.equal(applyGate(5, '+', 3), 8);
@@ -178,4 +178,12 @@ test('three lanes: everything in the plan stays in the centre lane', () => {
     const boss = plan.find(e => e.kind === 'boss');
     if (boss) assert.ok(plan.some(e => e.kind === 'enemies' && e.t > boss.t), 'the horde keeps coming after the boss');
   }
+});
+
+test('late bosses walk faster each wave from wave 11', () => {
+  for (let w = 1; w <= 10; w++) assert.equal(bossPace(w), 1);
+  assert.ok(bossPace(13) > bossPace(11) && bossPace(11) > 1);
+  assert.equal(bossPace(40), 3);
+  assert.equal(bossFor(15).walk, BOSSES[2].walk * bossPace(15));
+  assert.equal(bossFor(5).walk, BOSSES[0].walk);
 });

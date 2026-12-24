@@ -46,6 +46,10 @@ export const BOSSES = [
 
 export const isBossWave = wave => wave % 5 === 0 || wave % 5 === 3;
 
+// From wave 11 bosses walk faster each wave (x1.3, x1.6, ... up to x3), so late bosses
+// press down the road instead of dying near the top of the screen.
+export const bossPace = wave => Math.min(3, 1 + 0.3 * Math.max(0, wave - 10));
+
 export function bossFor(wave) {
   const mini = wave % 5 !== 0;
   const i = mini ? Math.floor(wave / 5) : wave / 5 - 1;
@@ -56,7 +60,7 @@ export function bossFor(wave) {
     name: mini ? `Young ${b.name.toLowerCase()}` : lap ? `${b.name} ${'I'.repeat(lap + 1)}` : b.name,
     r: mini ? Math.round(b.r * 0.6) : Math.min(b.r + lap * 8, 64),
     hp: Math.round(b.hp * k * 1.45 ** (wave - 1)),
-    walk: b.walk * (mini ? 1.15 : 1),
+    walk: b.walk * (mini ? 1.15 : 1) * bossPace(wave),
     bite: mini ? Math.ceil(scaleBite('brute', wave) * 3) : Infinity,
     score: Math.round(600 * (mini ? 0.4 : 1 + lap)),
     every: b.every ? b.every * (mini ? 1.4 : 1) / (1 + lap * 0.25) : 0,
