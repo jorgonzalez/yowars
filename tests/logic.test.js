@@ -180,12 +180,14 @@ test('three lanes: everything in the plan stays in the centre lane', () => {
   }
 });
 
-test('bosses walk faster each wave from wave 6', () => {
-  for (let w = 1; w <= 5; w++) assert.equal(bossPace(w), 1);
+test('bosses walk 1.3x from wave 3 and faster each wave from wave 6', () => {
+  for (let w = 1; w <= 2; w++) assert.equal(bossPace(w), 1);
+  for (let w = 3; w <= 6; w++) assert.equal(bossPace(w), 1.3);
+  assert.equal(bossFor(3).walk, BOSSES[0].walk * 1.15 * 1.3);
   assert.ok(bossPace(10) > bossPace(8) && bossPace(8) > bossPace(6) && bossPace(6) > 1);
   assert.equal(bossPace(40), 3.5);
   assert.equal(bossFor(15).walk, BOSSES[2].walk * bossPace(15));
-  assert.equal(bossFor(5).walk, BOSSES[0].walk);
+  assert.equal(bossFor(5).walk, BOSSES[0].walk * 1.3);
 });
 
 test('Three Lanes: only a squad in the centre lane can hit the horde', () => {
