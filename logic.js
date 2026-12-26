@@ -164,6 +164,10 @@ export function obstacleLoss(n, x, ox, ow) {
   return inside === drawn ? n : Math.round(n * inside / drawn);
 }
 
+// Touch steering: how far the squad moves for each unit the finger drags. Below 1 is calmer;
+// at 0.75 a drag from the middle to the edge of the screen still spans the road.
+export const TOUCH_GAIN = 0.75;
+
 // Keyboard steering: the squad moves at a steady speed while a key is held, reaching it
 // within about a tenth of a second, and stops the moment no key is held (no slide).
 export const KEY_SPEED = 300;

@@ -40,7 +40,7 @@ locally, because browsers block JavaScript modules opened straight from `file://
 2. Serve it: `python3 -m http.server 8000` (or `npm start`, which runs the same command).
 3. Open <http://localhost:8000> and press **Play**.
 
-Controls: drag on the road or move the mouse to steer; arrow keys or A/D on a keyboard;
+Controls: drag a finger anywhere on the road or move the mouse to steer; arrow keys or A/D on a keyboard;
 P or Escape to pause.
 
 ## Development
