@@ -1516,11 +1516,14 @@ import { createSound } from './sound.js';
     if (S.mode !== 'play') return;
     S.mode = 'paused'; showOverlay('paused');
   }
+  const OVER_DELAY = 2.5; // seconds between being overrun and the game-over screen
+  let overWait = 0;
   function gameOver() {
     S.mode = 'over';
     if (S.score > bests[S.kind]) { bests[S.kind] = S.score; store.set(BEST_KEY[S.kind], S.score); }
     sfx('over');
-    showOverlay('over');
+    // Let the defeat sink in before offering another run (the user found it too sudden).
+    overWait = OVER_DELAY;
   }
 
   // ---------- input ----------
@@ -1573,6 +1576,12 @@ import { createSound } from './sound.js';
     last = now;
     // A boss going down plays in slow motion for a moment.
     if (S.mode === 'play') { update(S.slow > 0 ? dt * 0.35 : dt); S.slow = Math.max(0, S.slow - dt); }
+    else if (S.mode === 'over' && overWait > 0) {
+      // The road and the horde hold still; only the weather goes on.
+      moveWeather(dt, 0);
+      overWait -= dt;
+      if (overWait <= 0) showOverlay('over');
+    }
     else if (S.mode === 'title' || S.mode === 'over') idle(dt);
     draw();
     hud();
