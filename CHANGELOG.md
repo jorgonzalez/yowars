@@ -4,6 +4,11 @@ Versions are `major.minor.patch`, set in `package.json` (`version`) and shown at
 foot of the help page (`help.html`). Each change adds an entry under `## Unreleased`;
 a release turns it into a numbered, dated section.
 
+## 0.9.6 - 2026-12-26
+
+- Touch steering is calmer: the squad moves three quarters as far as the finger, and
+  starts from where it stands instead of jumping to the finger. The mouse is unchanged.
+
 ## 0.9.5 - 2026-12-26
 
 - When the squad is overrun, the game-over screen waits 2.5 seconds before it appears,
