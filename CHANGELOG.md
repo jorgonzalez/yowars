@@ -4,6 +4,11 @@ Versions are `major.minor.patch`, set in `package.json` (`version`) and shown at
 foot of the help page (`help.html`). Each change adds an entry under `## Unreleased`;
 a release turns it into a numbered, dated section.
 
+## 0.9.5 - 2026-12-26
+
+- When the squad is overrun, the game-over screen waits 2.5 seconds before it appears,
+  so the end of the run can be seen and a stray tap or key does not start a new game.
+
 ## 0.9.4 - 2026-12-24
 
 - The bosses of waves 3 and 5 walk 1.3× faster, the pace bosses have at wave 6, so they
