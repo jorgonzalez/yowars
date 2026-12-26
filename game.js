@@ -862,8 +862,9 @@ import { createSound } from './sound.js';
   // ---------- update ----------
   function update(dt) {
     S.time += dt; S.t += dt;
-    // A boss waits until the last gate, obstacle and crate have passed, so the road stops as it arrives.
-    const roadBusy = () => S.gates.some(g => !g.used) || S.obstacles.some(o => !o.used) || S.crates.length;
+    // A boss waits until the last gate, obstacle and crate have left the screen, so the road stops as it
+    // arrives and never leaves a passed saw or pit lying at the squad's feet.
+    const roadBusy = () => S.gates.length || S.obstacles.length || S.crates.length;
     while (S.pi < S.plan.length && S.plan[S.pi].t <= S.t && !(S.plan[S.pi].kind === 'boss' && roadBusy())) {
       const ev = S.plan[S.pi++];
       // In Three Lanes the horde keeps coming during a boss fight, but no new obstacles.
@@ -882,8 +883,8 @@ import { createSound } from './sound.js';
         addEnemy(h.runners && i % 3 === 2 ? 'runner' : 'grunt', ...[lanes() ? LANES.horde : [ROAD_L, ROAD_R]].map(([l, r]) => l + 20 + Math.random() * (r - l - 40)), -20 - Math.random() * 50);
     }
 
-    // The squad halts for a boss fight once nothing is left on the road to walk through.
-    const halt = S.enemies.some(e => e.boss) && !S.gates.some(g => !g.used) && !S.obstacles.some(o => !o.used) && !S.crates.length;
+    // The squad halts for a boss fight once nothing is left on the road.
+    const halt = S.enemies.some(e => e.boss) && !roadBusy();
     S.roadV += ((halt ? 0 : ROAD_SPEED) - S.roadV) * Math.min(1, dt * 1.6);
     const road = S.roadV * dt;
     S.scroll += road;
