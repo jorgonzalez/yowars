@@ -1,7 +1,7 @@
 import {
   W, H, ROAD_L, ROAD_R, SQUAD_Y, ROAD_SPEED, WEAPONS, ENEMIES, OBSTACLES, MAX_DRAWN,
   scaleHp, scaleBite, bossFor, spitHp, gateNeed, START_SQUAD, applyGate, improveGate, gateLabel,
-  isGood, volley, wavePlan, slot, squadRadius, obstacleLoss, rng, isBossWave, keyVelocity, squadDps, bossHp, bossHorde, crateGives,
+  isGood, volley, wavePlan, slot, squadRadius, obstacleLoss, rng, isBossWave, TOUCH_GAIN, keyVelocity, squadDps, bossHp, bossHorde, crateGives,
   LANES, FIELD, laneOf, shotsReachHorde, inHordeLane, armoryTime, recruitEvery, RECRUIT_WALK, lanesPlan,
 } from './logic.js';
 import { createSound } from './sound.js';
@@ -25,7 +25,7 @@ import { createSound } from './sound.js';
   const MODE_NAME = { classic: 'Classic', lanes: 'Three Lanes' };
   // Sound level: all (effects and music), fx (effects only) or off. The old muted key stays.
   const snd = createSound(store.get('yowars.muted') === '1' ? 'off' : store.get('yowars.music') === '0' ? 'fx' : 'all');
-  let S, scale = 1, last = 0, dragging = false;
+  let S, scale = 1, last = 0, drag = null;
   const keys = {};
   const seed = (Math.random() * 1e6) | 0;
 
@@ -1528,9 +1528,21 @@ import { createSound } from './sound.js';
 
   // ---------- input ----------
   const toGameX = e => { const r = cv.getBoundingClientRect(); return (e.clientX - r.left) / r.width * W; };
-  cv.addEventListener('pointerdown', e => { if (!S) return; dragging = true; cv.setPointerCapture?.(e.pointerId); S.tx = toGameX(e); });
-  cv.addEventListener('pointermove', e => { if (S && (dragging || e.pointerType === 'mouse')) S.tx = toGameX(e); });
-  for (const t of ['pointerup', 'pointercancel']) addEventListener(t, () => { dragging = false; });
+  // The mouse points at the spot to stand on. A finger drags the squad from where it is, by
+  // TOUCH_GAIN of its own movement, so putting it down never makes the squad jump.
+  cv.addEventListener('pointerdown', e => {
+    if (!S) return;
+    cv.setPointerCapture?.(e.pointerId);
+    if (e.pointerType === 'mouse') S.tx = toGameX(e);
+    else drag = { id: e.pointerId, x: toGameX(e) };
+  });
+  cv.addEventListener('pointermove', e => {
+    if (!S) return;
+    const x = toGameX(e);
+    if (e.pointerType === 'mouse') S.tx = x;
+    else if (drag?.id === e.pointerId) { S.tx = clampX(S.tx + (x - drag.x) * TOUCH_GAIN, radius()); drag.x = x; }
+  });
+  for (const t of ['pointerup', 'pointercancel']) addEventListener(t, e => { if (drag?.id === e.pointerId) drag = null; });
   addEventListener('keydown', e => {
     const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
     if (['ArrowLeft', 'ArrowRight', 'a', 'd'].includes(k)) { keys[k] = true; e.preventDefault(); }
