@@ -4,6 +4,11 @@ Versions are `major.minor.patch`, set in `package.json` (`version`) and shown at
 foot of the help page (`help.html`). Each change adds an entry under `## Unreleased`;
 a release turns it into a numbered, dated section.
 
+## 0.9.7 - 2026-12-26
+
+- Before a boss fight the road keeps rolling until every obstacle, gate and crate has left
+  the screen. A saw or pit the squad had already passed used to stop right at its feet.
+
 ## 0.9.6 - 2026-12-26
 
 - Touch steering is calmer: the squad moves three quarters as far as the finger, and
