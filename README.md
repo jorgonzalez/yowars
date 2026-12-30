@@ -42,6 +42,8 @@ locally, because browsers block JavaScript modules opened straight from `file://
 
 Controls: drag a finger anywhere on the road or move the mouse to steer; arrow keys or A/D on a keyboard;
 P or Escape to pause.
+V, or the View button on the start and pause screens, switches between the view from above
+(the default) and the view from behind the squad.
 
 ## Development
 
