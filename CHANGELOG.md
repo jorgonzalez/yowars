@@ -4,6 +4,13 @@ Versions are `major.minor.patch`, set in `package.json` (`version`) and shown at
 foot of the help page (`help.html`). Each change adds an entry under `## Unreleased`;
 a release turns it into a numbered, dated section.
 
+## 0.10.0 - 2026-12-30
+
+- New optional view from behind the squad: the road tilts into the distance and the horde
+  comes over a hill crest. Switch with the View button on the start and pause screens, or
+  with V at any time; the choice is remembered. The view from above stays the default, and
+  the rules are the same in both.
+
 ## 0.9.7 - 2026-12-26
 
 - Before a boss fight the road keeps rolling until every obstacle, gate and crate has left

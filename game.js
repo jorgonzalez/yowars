@@ -96,6 +96,33 @@ import { createSound } from './sound.js';
     ctx.fillStyle = fill; ctx.fillText(text, x, y);
   }
 
+  // ---------- view from behind the squad ----------
+  // The rules stay on the flat 400x700 road; only drawing is projected. The squad's row keeps
+  // scale 1, so steering is the same in both views. The road comes over a crest at CAM.crest:
+  // whatever is beyond it is drawn before the ground, sunk, and so climbs into sight.
+  let behind = store.get('yowars.view') === 'behind'; // from above unless the player chose otherwise
+  const CAM = { hor: -188, row: 575, d: 483, crest: 20 };
+  const depthAt = y => CAM.d / (CAM.d + SQUAD_Y - y);
+  const rowAt = y => CAM.hor + (CAM.row - CAM.hor) * depthAt(y);
+  const CREST_Y = rowAt(CAM.crest);
+  // A road point on screen, with its scale.
+  const pr = (x, y) => { if (!behind) return [x, y, 1]; const k = depthAt(y); return [W / 2 + (x - W / 2) * k, rowAt(y), k]; };
+  let beyond = false; // drawing what is still behind the crest
+  // Run fn, which draws around (x, y) in road coordinates, at its place in the current view.
+  // foot: how far below y the thing touches the ground; pow < 1 shrinks it less with distance;
+  // flat squashes it onto the road.
+  function at(x, y, fn, { foot = 0, pow = 1, flat = false } = {}) {
+    if (!behind) return fn();
+    const fy = y + foot;
+    if ((fy < CAM.crest) !== beyond) return;
+    const [X, Y, k] = pr(x, Math.max(fy, CAM.crest)), s = k ** pow;
+    const sink = Math.max(0, CAM.crest - fy) * 1.1;
+    ctx.save(); ctx.translate(X, Y + sink); ctx.scale(s, flat ? s * Math.min(0.85, 1.58 * k) : s); ctx.translate(-x, -fy);
+    fn();
+    ctx.restore();
+  }
+  const FAR = 0.8; // enemies, gates and crates shrink a little less than the road, to stay readable
+
   // ---------- sprites ----------
   // Soldiers are seen from behind: helmet, backpack, the squad's weapon pointing up the road.
   const SKINS = ['#f1c7a0', '#d9a47a', '#b07a52', '#7a5236'];
@@ -273,12 +300,19 @@ import { createSound } from './sound.js';
     for (const [x, y] of list) g.fillRect(x, y, w, h);
     g.shadowBlur = 0;
   }
+  // The lane a boss is about to charge down.
+  function drawChargeLane(e) {
+    if (!(e.wind > 0)) return;
+    ctx.fillStyle = `rgba(255,40,60,${0.12 + 0.1 * Math.sin(S.time * 30)})`;
+    if (!behind) { ctx.fillRect(e.tx - e.r, e.y, e.r * 2, SQUAD_Y + 30 - e.y); return; }
+    const y0 = Math.max(CAM.crest, e.y), y1 = SQUAD_Y + 30;
+    ctx.beginPath();
+    for (const [x, y] of [[e.tx - e.r, y0], [e.tx + e.r, y0], [e.tx + e.r, y1], [e.tx - e.r, y1]]) { const [X, Y] = pr(x, y); ctx.lineTo(X, Y); }
+    ctx.closePath(); ctx.fill();
+  }
   function drawBoss(e) {
     const s = e.r / 20, sw = Math.sin(e.ph) * 2.5;
-    if (e.wind > 0) {
-      ctx.fillStyle = `rgba(255,40,60,${0.12 + 0.1 * Math.sin(S.time * 30)})`;
-      ctx.fillRect(e.tx - e.r, e.y, e.r * 2, SQUAD_Y + 30 - e.y);
-    }
+    if (!behind) drawChargeLane(e);
     shadow(e.x, e.y + e.r * 0.85, e.r * 0.95, e.r * 0.3);
     ctx.save();
     ctx.translate(e.x + (e.wind > 0 ? (Math.random() - 0.5) * 3 : 0), e.y);
@@ -514,6 +548,7 @@ import { createSound } from './sound.js';
       ctx.stroke();
       ctx.globalAlpha = 1;
       for (const p of WX.splash) {
+        if (behind && p.y < CREST_Y) continue;
         const k = p.t / 0.32; ctx.globalAlpha = (1 - k) * 0.45 * A.rain;
         ctx.strokeStyle = '#cfe0ff'; ctx.beginPath(); ctx.ellipse(p.x, p.y, 1.5 + k * 6, 0.6 + k * 2.2, 0, 0, Math.PI * 2); ctx.stroke();
       }
@@ -1035,23 +1070,130 @@ import { createSound } from './sound.js';
     }
   }
 
+  // For the view from behind: sand far beyond the verges, and the sky over the crest.
+  const SAND_W = 1040;
+  const SAND = (() => {
+    const [c, g] = makeCanvas(SAND_W, TILE_H, 1.5), r = rng(23);
+    g.fillStyle = '#d8b072'; g.fillRect(0, 0, SAND_W, TILE_H);
+    for (let i = 0; i < 4200; i++) {
+      g.fillStyle = ['#c99f62', '#e6c58c', '#b98f56', '#dcb77c'][i % 4];
+      g.fillRect(r() * SAND_W, r() * TILE_H, 1 + r() * 1.5, 1 + r() * 1.5);
+    }
+    g.lineJoin = 'round'; g.lineCap = 'round';
+    for (let i = 0; i < 110; i++) {
+      const x = r() * SAND_W, y = 14 + r() * (TILE_H - 28), rad = 6 + r() * 8;
+      g.strokeStyle = 'rgba(150,105,55,0.4)'; g.lineWidth = 1.2;
+      g.beginPath(); g.arc(x, y, rad, Math.PI * 1.15, Math.PI * 1.85); g.stroke();
+      if (i % 4 === 0) prop(g, r() * 0.6, x, y);
+    }
+    return c;
+  })();
+  const SKY = (() => {
+    const [c, g] = makeCanvas(W + 40, CREST_Y + 24, 2), r = rng(5), base = CREST_Y + 24;
+    const sky = g.createLinearGradient(0, 0, 0, base);
+    sky.addColorStop(0, '#5f9fc4'); sky.addColorStop(0.6, '#b9cfc6'); sky.addColorStop(1, '#f0d09a');
+    g.fillStyle = sky; g.fillRect(0, 0, W + 40, base);
+    for (const [col, h, step] of [['#cda880', 46, 62], ['#b48a66', 30, 44]]) {
+      g.fillStyle = col; g.beginPath(); g.moveTo(-10, base);
+      for (let x = -10; x < W + 60; x += step) { const t = base - 22 - h * (0.35 + r() * 0.65); g.lineTo(x + 8, t); g.lineTo(x + step * 0.7, t + 2); g.lineTo(x + step * 0.85, base - 20); }
+      g.lineTo(W + 60, base); g.fill();
+    }
+    return c;
+  })();
+  function drawTiltedGround() {
+    const step = 1.5, tile = lanes() ? GROUND_LANES : GROUND;
+    const roadY = Y => SQUAD_Y + CAM.d - CAM.d * (CAM.row - CAM.hor) / (Y - CAM.hor);
+    for (let Y = CREST_Y; Y < H + 12; Y += step) {
+      const y = roadY(Y), k = depthAt(y), v = (((y - S.scroll) % TILE_H) + TILE_H) % TILE_H;
+      const h = Math.min(roadY(Y + step) - y, TILE_H - v);
+      ctx.drawImage(SAND, 0, v * 1.5, SAND.width, h * 1.5, W / 2 - SAND_W / 2 * k, Y, SAND_W * k, step + 0.7);
+      ctx.drawImage(tile, 0, v * 2, W * 2, h * 2, W / 2 * (1 - k), Y, W * k, step + 0.7);
+    }
+    // Dust in the distance softens the crest.
+    const haze = ctx.createLinearGradient(0, CREST_Y, 0, CREST_Y + 90);
+    haze.addColorStop(0, 'rgba(236,204,150,0.6)'); haze.addColorStop(1, 'rgba(236,204,150,0)');
+    ctx.fillStyle = haze; ctx.fillRect(-20, CREST_Y, W + 40, 90);
+  }
+  const deadTrees = {};
+  function deadTree(n) {
+    return deadTrees[n] ||= sprite(130, 170, 3, g => {
+      const r = rng(n * 97 + 3), lines = [];
+      const limb = (x, y, a, L, w, d) => {
+        const x2 = x + Math.cos(a) * L, y2 = y + Math.sin(a) * L;
+        lines.push([x, y, x2, y2, w]);
+        if (d > 0) for (const t of [-1, 1]) limb(x2, y2, a + t * (0.3 + r() * 0.35), L * (0.6 + r() * 0.18), w * 0.62, d - 1);
+      };
+      limb(0, 80, -Math.PI / 2 + (r() - 0.5) * 0.2, 42, 9, 4);
+      for (const [c, extra] of [[OUT, 2.4], ['#5a4230', 0]]) for (const [x, y, x2, y2, w] of lines) {
+        g.strokeStyle = c; g.lineWidth = w + extra; g.beginPath(); g.moveTo(x, y); g.lineTo(x2, y2); g.stroke();
+      }
+    });
+  }
+  // Roadside pieces that stand up: trees and wrecked cars; signs and sandbags work as they are.
+  function drawStandingProp(p) {
+    const { x, y } = p;
+    if (p.kind === 'tree') { shadow(x + 8, y, 24, 5); blit(deadTree(p.n), x, y - 80); return; }
+    if (p.kind !== 'car') return drawProp(p, false);
+    ctx.save(); ctx.translate(x, y); ctx.scale(1.25, 1.25); ctx.rotate(p.rot * 0.15);
+    ctx.strokeStyle = OUT; ctx.lineWidth = 1.3; ctx.lineJoin = 'round';
+    shadow(0, 1, 19, 4);
+    ctx.fillStyle = '#1e1c22'; for (const wx of [-13, 7]) { rr(ctx, wx, -7, 6, 8, 2); ctx.fill(); }
+    const c = p.k < 0.5 ? ['#8a3f2a', '#6e2f1f'] : ['#4f5f6e', '#3d4a57'];
+    ctx.fillStyle = c[1]; ctx.beginPath(); ctx.moveTo(-12, -15); ctx.lineTo(-8, -26); ctx.lineTo(8, -26); ctx.lineTo(12, -15); ctx.closePath(); fs(ctx);
+    ctx.fillStyle = '#2a2d36'; ctx.beginPath(); ctx.moveTo(-9, -16); ctx.lineTo(-6.5, -24); ctx.lineTo(6.5, -24); ctx.lineTo(9, -16); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = c[0]; rr(ctx, -15, -16, 30, 12, 3); fs(ctx);
+    ctx.fillStyle = '#c43a2e'; ctx.fillRect(-13, -13, 5, 3); ctx.fillRect(8, -13, 5, 3);
+    ctx.fillStyle = '#d6d2de'; ctx.fillRect(-4, -10, 8, 3.5);
+    ctx.restore();
+  }
+  // Everything that stands on the road, far to near.
+  function drawStanding() {
+    const list = [];
+    const add = (o, foot, x, fn, pow = 1) => list.push([o.y + foot, () => at(x, o.y, () => fn(o), { foot, pow })]);
+    for (const p of S.props) add(p, 0, p.x, drawStandingProp);
+    for (const g of S.gates) add(g, GATE_H / 2, MID, drawGate);
+    for (const o of S.obstacles) if (o.type !== 'pit') add(o, 8, o.x, drawObstacle);
+    for (const c of S.crates) add(c, 20, c.x, drawCrate, FAR);
+    for (const e of S.enemies) add(e, e.r * 0.9, e.x, drawEnemy, FAR);
+    if (lanes()) for (const c of S.recruits) add(c, 5, c.x, drawRecruit);
+    if (!beyond) list.push([SQUAD_Y, () => at(S.x, SQUAD_Y, drawSquad)]);
+    list.sort((a, b) => a[0] - b[0]);
+    for (const [, fn] of list) fn();
+  }
+  function drawTiltedWorld() {
+    ctx.drawImage(SKY, -20, 0, W + 40, CREST_Y + 24);
+    beyond = true; drawStanding(); beyond = false;
+    drawTiltedGround();
+    drawDecals();
+    if (lanes()) drawArmory();
+    for (const o of S.obstacles) if (o.type === 'pit') at(o.x, o.y, () => drawObstacle(o), { flat: true });
+    S.enemies.forEach(drawChargeLane);
+    drawCorpses();
+    drawStanding();
+    drawFallen();
+    drawBullets();
+    drawParts();
+    drawRings();
+  }
+
   // ---------- drawing ----------
   function drawGround() {
     const off = S.scroll % TILE_H;
     for (let y = off - TILE_H; y < H; y += TILE_H) ctx.drawImage(lanes() ? GROUND_LANES : GROUND, 0, y, W, TILE_H);
   }
 
-  function drawDecals() {
-    for (const d of S.decals) {
-      if (d.crack) {
-        ctx.globalAlpha = 0.7; ctx.strokeStyle = '#0e0a12'; ctx.lineWidth = 1.6; ctx.lineCap = 'round';
-        for (const pts of d.lines) { ctx.beginPath(); pts.forEach(([x, y], k) => k ? ctx.lineTo(d.x + x, d.y + y) : ctx.moveTo(d.x + x, d.y + y)); ctx.stroke(); }
-        continue;
-      }
-      ctx.globalAlpha = 0.55; ctx.fillStyle = d.c;
-      oval(ctx, d.x, d.y, d.r, d.r * 0.55, d.rot); ctx.fill();
-      for (const [dx, dy, r] of d.drops) { disc(ctx, d.x + dx, d.y + dy, r); ctx.fill(); }
+  function drawDecal(d) {
+    if (d.crack) {
+      ctx.globalAlpha = 0.7; ctx.strokeStyle = '#0e0a12'; ctx.lineWidth = 1.6; ctx.lineCap = 'round';
+      for (const pts of d.lines) { ctx.beginPath(); pts.forEach(([x, y], k) => k ? ctx.lineTo(d.x + x, d.y + y) : ctx.moveTo(d.x + x, d.y + y)); ctx.stroke(); }
+      return;
     }
+    ctx.globalAlpha = 0.55; ctx.fillStyle = d.c;
+    oval(ctx, d.x, d.y, d.r, d.r * 0.55, d.rot); ctx.fill();
+    for (const [dx, dy, r] of d.drops) { disc(ctx, d.x + dx, d.y + dy, r); ctx.fill(); }
+  }
+  function drawDecals() {
+    for (const d of S.decals) at(d.x, d.y, () => drawDecal(d), { flat: true });
     ctx.globalAlpha = 1;
   }
 
@@ -1065,7 +1207,8 @@ import { createSound } from './sound.js';
     LG.globalCompositeOperation = 'source-over'; LG.clearRect(0, 0, W, H);
     LG.fillStyle = `rgba(${L.darkC.map(Math.round)},${L.dark * (1 - 0.75 * WX.flash)})`; LG.fillRect(0, 0, W, H);
     LG.globalCompositeOperation = 'destination-out';
-    const light = (x, y, r, a = 1) => {
+    const light = (rx, ry, r0, a = 1) => {
+      const [x, y, k] = pr(rx, ry), r = r0 * k;
       const g = LG.createRadialGradient(x, y, 0, x, y, r);
       g.addColorStop(0, `rgba(0,0,0,${a})`); g.addColorStop(1, 'rgba(0,0,0,0)');
       LG.fillStyle = g; LG.fillRect(x - r, y - r, 2 * r, 2 * r);
@@ -1073,9 +1216,9 @@ import { createSound } from './sound.js';
     const rad = radius(), sx = S.x, sy = SQUAD_Y - 14;
     if (S.n > 0) {
       LG.save(); LG.beginPath();
-      LG.moveTo(sx - rad * 0.5, sy); LG.lineTo(sx - 125, sy - 340); LG.lineTo(sx + 125, sy - 340); LG.lineTo(sx + rad * 0.5, sy);
+      for (const [x, y] of [[sx - rad * 0.5, sy], [sx - 125, sy - 340], [sx + 125, sy - 340], [sx + rad * 0.5, sy]]) LG.lineTo(...pr(x, y).slice(0, 2));
       LG.closePath(); LG.clip();
-      const beam = LG.createRadialGradient(sx, sy, 10, sx, sy, 370);
+      const [bx, by] = pr(sx, sy), beam = LG.createRadialGradient(bx, by, 10, bx, by, 370);
       beam.addColorStop(0, 'rgba(0,0,0,0.95)'); beam.addColorStop(1, 'rgba(0,0,0,0)');
       LG.fillStyle = beam; LG.fillRect(0, 0, W, H); LG.restore();
       light(sx, SQUAD_Y, rad + 60, 0.9);
@@ -1093,29 +1236,29 @@ import { createSound } from './sound.js';
     for (const e of S.enemies) {
       if (e.boss) continue;
       const k = e.r / 11, ey = e.y - 2 - 10.6 * k;
-      disc(ctx, e.x - 2.5 * k, ey, 1.7 * k); ctx.fill(); disc(ctx, e.x + 2.5 * k, ey, 1.7 * k); ctx.fill();
+      at(e.x, e.y, () => { disc(ctx, e.x - 2.5 * k, ey, 1.7 * k); ctx.fill(); disc(ctx, e.x + 2.5 * k, ey, 1.7 * k); ctx.fill(); }, { foot: e.r * 0.9, pow: FAR });
     }
     ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
   }
 
   function drawCorpses() {
-    for (const c of S.corpses) {
+    for (const c of S.corpses) at(c.x, c.y, () => {
       const p = Math.min(1, c.t / 0.22), fade = 1 - Math.max(0, (c.t - 0.3) / 0.35);
       ctx.save(); ctx.globalAlpha = fade;
       ctx.translate(c.x, c.y + c.r * 0.6); ctx.rotate(c.dir * p * 1.35); ctx.scale(1, 1 - p * 0.25);
       blit(zSprite(c.type, 1, 0, c.pv), 0, -c.r * 0.6 - 2, c.r / 11);
       ctx.restore();
-    }
+    }, { foot: c.r * 0.9, pow: FAR });
   }
 
   function drawFallen() {
-    for (const f of S.fallen) {
+    for (const f of S.fallen) at(f.x, f.y, () => {
       ctx.globalAlpha = 1 - Math.max(0, (f.t - 0.75) / 0.35);
       shadow(f.x, f.y + 5, 6, 2.5);
       ctx.save(); ctx.translate(f.x, f.y - 6 - f.z * 0.35); ctx.rotate(f.rot);
       blit(soldierSprite(0, false, f.v, WEAPONS[S.wi].id), 0, 0);
       ctx.restore();
-    }
+    });
     ctx.globalAlpha = 1;
   }
 
@@ -1308,7 +1451,7 @@ import { createSound } from './sound.js';
       pads.push({ name: atMax ? 'Damage +15%' : WEAPONS[wi].name, secs, y: SQUAD_Y - 4 - k * 150 });
     }
     const on = laneOf(S.x) === 'armory';
-    pads.forEach((p, k) => {
+    pads.forEach((p, k) => at(ARMORY_X, p.y, () => {
       const x = ARMORY_X, y = p.y, active = k === 0;
       ctx.globalAlpha = active ? 1 : 0.6;
       ctx.fillStyle = active && on ? 'rgba(255,170,60,0.22)' : 'rgba(255,138,31,0.1)';
@@ -1329,23 +1472,20 @@ import { createSound } from './sound.js';
       const label = active && S.charge > 0 ? `${S.charge.toFixed(1)} / ${p.secs}s` : `${p.secs}s`;
       glowText(label, x, active ? y + 62 : y + 46, 13, active && S.charge > 0 ? '#ffe39a' : '#f3e6d4');
       ctx.globalAlpha = 1;
-    });
+    }));
   }
-  function drawRecruits() {
-    for (const c of S.recruits) {
-      ctx.fillStyle = 'rgba(0,0,0,0.3)'; oval(ctx, c.x, c.y + 5, 6.5, 2.6); ctx.fill();
-      blit(soldierSprite(Math.floor(c.ph) % 2, false, c.v, 'pistol'), c.x, c.y - 6);
-      ctx.fillStyle = '#3d7be0'; ctx.strokeStyle = OUT; ctx.lineWidth = 1.2; rr(ctx, c.x - 11, c.y - 34, 22, 14, 7); fs(ctx);
-      ctx.font = `11px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#fff'; ctx.fillText('+1', c.x, c.y - 27);
-    }
+  function drawRecruit(c) {
+    ctx.fillStyle = 'rgba(0,0,0,0.3)'; oval(ctx, c.x, c.y + 5, 6.5, 2.6); ctx.fill();
+    blit(soldierSprite(Math.floor(c.ph) % 2, false, c.v, 'pistol'), c.x, c.y - 6);
+    ctx.fillStyle = '#3d7be0'; ctx.strokeStyle = OUT; ctx.lineWidth = 1.2; rr(ctx, c.x - 11, c.y - 34, 22, 14, 7); fs(ctx);
+    ctx.font = `11px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#fff'; ctx.fillText('+1', c.x, c.y - 27);
   }
   function drawLaneLabels() {
     if (S.wave !== 1 || S.t > 7) return;
     ctx.globalAlpha = Math.min(1, (7 - S.t) / 1.5);
     for (const [[l, r], t, c] of [[LANES.armory, 'ARMORY', '#ffb347'], [LANES.horde, 'HORDE', '#ff6b74'], [LANES.recruits, 'RECRUITS', '#9cc9ff']]) {
-      const x = (l + r) / 2;
-      ctx.fillStyle = 'rgba(20,14,24,0.75)'; rr(ctx, x - 40, 34, 80, 20, 10); ctx.fill();
-      glowText(t, x, 44, 12, c);
+      const x = (l + r) / 2, y = behind ? 300 : 44;
+      at(x, y, () => { ctx.fillStyle = 'rgba(20,14,24,0.75)'; rr(ctx, x - 40, y - 10, 80, 20, 10); ctx.fill(); glowText(t, x, y, 12, c); }, { pow: 0.5 });
     }
     ctx.globalAlpha = 1;
   }
@@ -1398,22 +1538,22 @@ import { createSound } from './sound.js';
     ctx.lineCap = 'round';
     ctx.globalCompositeOperation = 'lighter';
     for (const b of S.bullets) {
-      const len = b.laser ? 0.04 : 0.016, tx = b.x - b.vx * len, ty = b.y - b.vy * len;
-      ctx.strokeStyle = b.color; ctx.globalAlpha = 0.35; ctx.lineWidth = b.laser ? 6 : 4.5;
-      ctx.beginPath(); ctx.moveTo(b.x, b.y); ctx.lineTo(tx, ty); ctx.stroke();
-      ctx.globalAlpha = 1; ctx.strokeStyle = '#fffbe8'; ctx.lineWidth = b.laser ? 2 : 1.5;
-      ctx.beginPath(); ctx.moveTo(b.x, b.y); ctx.lineTo(tx, ty); ctx.stroke();
+      const len = b.laser ? 0.04 : 0.016, [x, y, k] = pr(b.x, b.y), [tx, ty] = pr(b.x - b.vx * len, b.y - b.vy * len);
+      ctx.strokeStyle = b.color; ctx.globalAlpha = 0.35; ctx.lineWidth = (b.laser ? 6 : 4.5) * k;
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(tx, ty); ctx.stroke();
+      ctx.globalAlpha = 1; ctx.strokeStyle = '#fffbe8'; ctx.lineWidth = (b.laser ? 2 : 1.5) * k;
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(tx, ty); ctx.stroke();
     }
-    for (const p of S.spits) {
+    for (const p of S.spits) at(p.x, p.y, () => {
       ctx.fillStyle = 'rgba(255,170,30,0.35)'; disc(ctx, p.x, p.y, p.r * 1.8); ctx.fill();
       ctx.fillStyle = '#ffcf5a'; disc(ctx, p.x, p.y, p.r); ctx.fill();
       ctx.fillStyle = '#fff6c8'; disc(ctx, p.x - 2, p.y - 2, p.r * 0.4); ctx.fill();
-    }
+    });
     ctx.globalCompositeOperation = 'source-over';
   }
 
   function drawParts() {
-    for (const p of S.parts) {
+    for (const p of S.parts) at(p.x, p.y, () => {
       ctx.globalCompositeOperation = p.glow ? 'lighter' : 'source-over';
       ctx.globalAlpha = Math.min(1, p.life * 3); ctx.fillStyle = p.c;
       if (p.casing || p.plank) {
@@ -1423,15 +1563,21 @@ import { createSound } from './sound.js';
         ctx.restore();
       } else if (p.soft) { ctx.globalAlpha = Math.min(1, p.life * 2); disc(ctx, p.x, p.y, p.size * (1.4 - p.life)); ctx.fill(); }
       else ctx.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size);
-    }
+    });
     ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
   }
 
-  function draw() {
-    ctx.setTransform(scale, 0, 0, scale, 0, 0);
-    if (S.shake > 0) ctx.translate((Math.random() - 0.5) * S.shake * 18, (Math.random() - 0.5) * S.shake * 18);
+  function drawRings() {
+    for (const r of S.rings) at(r.x, r.y, () => {
+      ctx.globalAlpha = Math.min(1, r.life * 2); ctx.strokeStyle = r.c || '#fff3d6'; ctx.lineWidth = 3;
+      disc(ctx, r.x, r.y, r.r); ctx.stroke();
+    }, { flat: true });
+    ctx.globalAlpha = 1;
+  }
+  // The road seen from above.
+  function drawFlatWorld() {
     drawGround();
-    if (lanes()) { drawArmory(); drawRecruits(); }
+    if (lanes()) { drawArmory(); S.recruits.forEach(drawRecruit); }
     S.props.forEach(p => drawProp(p, false));
     drawDecals();
     drawCorpses();
@@ -1444,12 +1590,14 @@ import { createSound } from './sound.js';
     drawSquad();
     drawBullets();
     drawParts();
-    for (const r of S.rings) {
-      ctx.globalAlpha = Math.min(1, r.life * 2); ctx.strokeStyle = r.c || '#fff3d6'; ctx.lineWidth = 3;
-      disc(ctx, r.x, r.y, r.r); ctx.stroke();
-    }
-    ctx.globalAlpha = 1;
+    drawRings();
     S.props.forEach(p => drawProp(p, true));
+  }
+
+  function draw() {
+    ctx.setTransform(scale, 0, 0, scale, 0, 0);
+    if (S.shake > 0) ctx.translate((Math.random() - 0.5) * S.shake * 18, (Math.random() - 0.5) * S.shake * 18);
+    if (behind) drawTiltedWorld(); else drawFlatWorld();
     drawWeatherLow();
     for (const d of DUST) { ctx.fillStyle = `rgba(255,236,205,${d.a})`; disc(ctx, d.x, d.y, d.r); ctx.fill(); }
     drawLight();
@@ -1458,7 +1606,7 @@ import { createSound } from './sound.js';
       drawLaneLabels();
       if (S.breachT > 0) { ctx.globalAlpha = S.breachT; ctx.fillStyle = '#ff3340'; ctx.fillRect(LANES.horde[0], H - 8, LANES.horde[1] - LANES.horde[0], 8); ctx.globalAlpha = 1; }
     }
-    for (const f of S.floats) { ctx.globalAlpha = Math.min(1, f.life * 2); glowText(f.text, f.x, f.y, 20, f.c); }
+    for (const f of S.floats) at(f.x, f.y, () => { ctx.globalAlpha = Math.min(1, f.life * 2); glowText(f.text, f.x, f.y, 20, f.c); }, { pow: 0.5 });
     ctx.globalAlpha = 1;
     ctx.drawImage(VIGNETTE, -20, -20, W + 40, H + 40);
     if (S.hurt > 0) { ctx.globalAlpha = S.hurt; ctx.drawImage(HURT, -20, -20, W + 40, H + 40); ctx.globalAlpha = 1; }
@@ -1549,6 +1697,7 @@ import { createSound } from './sound.js';
     if (['ArrowLeft', 'ArrowRight', 'a', 'd'].includes(k)) { keys[k] = true; e.preventDefault(); }
     // The game page never scrolls: swallow the keys that would move it.
     if (['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End'].includes(k) || (k === ' ' && e.target === document.body)) e.preventDefault();
+    if (k === 'v' && !e.repeat) switchView();
     if ((k === 'p' || k === 'Escape') && S?.mode === 'play') pause();
   });
   addEventListener('keyup', e => { keys[e.key.length === 1 ? e.key.toLowerCase() : e.key] = false; });
@@ -1557,6 +1706,12 @@ import { createSound } from './sound.js';
   $('ovBtn').addEventListener('click', () => play('classic'));
   $('ovBtn2').addEventListener('click', () => play('lanes'));
   $('pauseBtn').addEventListener('click', () => S.mode === 'play' ? pause() : S.mode === 'paused' && play());
+  // The view: from behind the squad or from above. V switches at any time.
+  const viewBtn = $('viewBtn');
+  const paintView = () => { viewBtn.textContent = behind ? 'View: from behind' : 'View: from above'; };
+  function switchView() { behind = !behind; store.set('yowars.view', behind ? 'behind' : 'above'); paintView(); }
+  viewBtn.addEventListener('click', switchView);
+  paintView();
   const soundBtn = $('soundBtn');
   const LEVELS = { all: ['Sound on', 'true'], fx: ['No music', 'mixed'], off: ['Sound off', 'false'] };
   const paintSound = () => { const [t, p] = LEVELS[snd.level]; soundBtn.textContent = t; soundBtn.setAttribute('aria-pressed', p); };
